@@ -1,0 +1,13 @@
+# OAuth 2.1 / OIDC 重新实现：规划入口
+
+日期：2026-11-28。
+
+唯一正式决策地图：[认证基础设施重新实现：OAuth 2.1 / OIDC 产品与架构决策地图](https://github.com/Oatelauser/jauth-hub/issues/1)。已解决事项的详细答案只保存在各研究/决策票的 resolution comment；本地文件提供页面候选和检索入口，不复制票据结论。
+
+用户明确要求：以后新项目统一使用本项目的认证与登录；从零建设 OAuth 2.1 + OIDC，不做旧JWT迁移，不参考旧jauth-hub代码；Java25 + Boot4.x；独立前端与明确可操作页面；最终功能发布GitHub。
+
+- [决策票索引](decision-index.md)
+- [核心前端页面候选](frontend-pages.md)
+- [领域词汇表](../../GLOSSARY.md)
+
+当前是建图和事实研究阶段，尚未实现产品。最后技术票保留给用户指定的第三方库、本地demo和实现细节。研究分支为独立资料资产，不开PR、不合并到实现分支。旧远端main与代码历史保留。
