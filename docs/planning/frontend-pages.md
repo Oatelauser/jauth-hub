@@ -4,6 +4,8 @@
 
 前端独立源码、独立构建，与认证后端通过明确定义的接口及标准浏览器跳转协作。框架、组件库、API结构和部署细节留到最后技术票。标准授权端点继续接受浏览器跳转；登录与授权同意页面必须关联服务端保存的请求上下文，不能信任前端自行传回的client_id、scope或redirect_uri。
 
+页面票已确认[四类入口、同域访问、开发者准入及运营配置](https://github.com/Oatelauser/jauth-hub/issues/9#issuecomment-7255540893)。进一步的路由、认证阶段守卫、错误恢复与管理员页面归属见[前端路由与交互状态草案](frontend-route-states.md)。按用户要求，[最终 UI 原型人工审核](https://github.com/Oatelauser/jauth-hub/issues/12)放在全部决策完成之后；当前只准备并归档原型草稿，页面规划票关闭不等于用户已验收 UI。
+
 ## 页面与职责
 
 | 角色 | 候选页面/路由 | 用户能完成什么 | 首发判据 |
@@ -25,7 +27,8 @@
 | 开发者 | 凭据管理 `/developer/apps/:id/credentials` | 查看client_id，按策略创建/轮转/撤销secret | 机密客户端最多两把有效secret，例行重叠默认24小时且可配置；public client无secret |
 | 开发者 | 接入指引 `/developer/apps/:id/integration` | 获得对应客户端类型的端点、PKCE/OIDC配置和示例 | 核心；默认说明后端保管全部令牌，浏览器直连 API 时说明后端保管刷新令牌；不输出真实密钥 |
 | 管理员 | 应用与用户 `/admin/apps`、`/admin/users` | 审核或停用应用/账号，查看必要的状态 | 核心范围由运营责任决定 |
-| 管理员 | 上游登录配置 `/admin/providers` | 查看GitHub/Google启用状态与回调配置检查结果 | 核心；是否允许网页录入secret需决策 |
+| 管理员 | 上游登录配置 `/admin/providers` | 新增/修改GitHub、Google、可信OIDC配置及启停，替换secret、查看检查结果 | 已确认；修改前再认证，secret保存后不可回读；部署引用配置标记来源并只读 |
+| 管理员 | 权限与策略 `/admin/scopes`、`/admin/settings` | 管理显式scope目录、开户开关、开发者开放策略并查看邮件/内网策略 | 配置来源只读时明确提示；具体变更权限与审计契约继续细化 |
 | 管理员 | 审计 `/admin/audit` | 按应用、用户、时间查询安全事件 | 核心；脱敏与访问控制 |
 | 已完成初步认证的用户 | TOTP 设置 `/account/security/totp` | 登记验证器并验证动态码，按策略重新设置或移除 | 首发；管理员必须完成设置才可进入管理功能，普通用户可选 |
 | 待完成二次验证的用户 | 二次验证 `/auth/mfa` | 使用验证器动态码或一次性恢复码完成本次认证 | 首发；初步认证不等于完整登录，错误与重试均受限流 |

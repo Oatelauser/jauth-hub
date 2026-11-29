@@ -2,6 +2,8 @@
 
 唯一正式地图：[认证基础设施重新实现：OAuth 2.1 / OIDC 产品与架构决策地图](https://github.com/Oatelauser/jauth-hub/issues/1)。实时状态、认领和前置阻塞以GitHub为准。这里仅提供便于检索的链接；正文与答案保存在对应Issue。
 
+全部10张决策完成后，进入[最终 UI 原型人工审核](https://github.com/Oatelauser/jauth-hub/issues/12)，由用户亲自审核。该独立关卡不计入下表决策票，不反向阻塞最后技术收口；此前草稿与内部检查均不算用户验收。
+
 | 决策票 | 类型 | 前置 |
 |---|---|---|
 | [核实 Spring 当前授权服务器 API、版本兼容与原生能力](https://github.com/Oatelauser/jauth-hub/issues/2) | research | 无 |
