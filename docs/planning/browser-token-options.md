@@ -1,6 +1,6 @@
-# 浏览器令牌方案：研究对照，未决定
+# 浏览器令牌方案：研究对照与决策入口
 
-核验日期：2026-11-29（Asia/Shanghai）。本文只比较方案和协议约束，不更改已确认的账号、退出或注册策略，不代表用户已选择 BFF 或禁止前端持有 refresh token。
+核验日期：2026-11-29（Asia/Shanghai）。本文最初用于比较方案和协议约束；用户随后已确认推荐的接入方向，正式记录见[默认后端保管令牌，支持前端直连的中间方案](https://github.com/Oatelauser/jauth-hub/issues/8#issuecomment-7254727040)。本文保留三种方案的研究对照，不代表所有方案均已纳入首发，也不更改此前账号、退出或注册规则。
 
 ## 先回答：前端可以持有 refresh token
 
@@ -18,16 +18,16 @@ AT 指 access token，用于调用资源 API；RT 指 refresh token，用于申�
 |---|---|---|---|
 | OAuth Client 是谁 | 浏览器中的 SPA，属于 public client，不保存 client secret | 后端作为 confidential client；即 token-mediating backend | BFF 作为 confidential client |
 | 浏览器 JavaScript 得到什么 | AT、RT；若授权服务器策略允许 RT | AT；不获得 RT | 不获得 AT 或 RT；通过 HttpOnly 会话 cookie 使用 BFF |
-| 调用业务 API 的路径 | SPA 直接带 AT 调用 API | SPA 直接带 AT 调用 API | SPA 请求 BFF，由 BFF 加 AT 并转发至 API |
+| 调用业务 API 的路径 | SPA 直接带 AT 调用 API | SPA 直接带 AT 调用 API | SPA 请求应用后端，由后端处理自身业务，或加 AT 调用独立资源 API |
 | AT 到期 | SPA 用 RT 调 token endpoint | 后端使用 RT 续期，再向 SPA 提供 AT | BFF 负责续期，浏览器通常无需感知 |
 | 页面重新加载 | 纯内存 token 会丢失，需要恢复授权；持久化存储可保留 token，但增加暴露时间 | 后端会话仍有效时，SPA 可重新取得 AT | BFF 会话仍有效时，SPA 可恢复使用 |
 | XSS 可直接窃取的 OAuth token | AT 和 RT 均有暴露风险 | AT 有暴露风险；RT 留在后端 | 正确实现下，JavaScript 无法直接读取 AT、RT 或 HttpOnly 会话 cookie |
 | XSS 仍能做什么 | 盗用 token、持续窃取新 token、代用户调用 API；可能运行新的授权流程 | 请求后端取得 AT、持续窃取 AT、代用户调用 API | 利用用户当前浏览器会话请求 BFF，执行用户有权执行的操作、读取返回数据 |
 | Cookie / CSRF | Bearer API 不因浏览器自动附带 cookie 而获得认证，但 OAuth 回调和任何额外 cookie 会话仍须各自防护 | 获取 AT 的后端接口依赖 cookie，会话与取 token 接口需要 CSRF 防护 | 浏览器到 BFF 的认证通常依赖 cookie，需要会话保护和 CSRF 防护 |
-| 主要工程代价 | 前端 OAuth 状态、RT 安全存储与轮转、多标签竞争、恢复授权体验；授权服务器要支持 public client RT | 维护少量登录/会话/取 AT 后端接口；API 仍可由前端直连；管理 AT 的 scope/audience 和 CORS | 所有受保护 API 经 BFF 转发；承担转发容量、流式/文件上传等适配及会话运维 |
+| 主要工程代价 | 前端 OAuth 状态、RT 安全存储与轮转、多标签竞争、恢复授权体验；授权服务器要支持 public client RT | 维护少量登录/会话/取 AT 后端接口；API 仍可由前端直连；管理 AT 的 scope/audience 和 CORS | 应用后端承担会话运维；跨服务访问时还承担转发容量、流式/文件上传等适配 |
 | 适合比较的场景 | 无可用应用后端或明确要求纯静态部署，并愿意承担客户端令牌风险与实现成本 | 希望避免 RT 暴露，但 API 需要浏览器直连、不适合统一转发 | 对个人数据和敏感操作保护要求较高，业务 API 可以经应用后端访问 |
 
-上述角色、流程和风险依据 IETF 浏览器应用草案 §6.1、§6.2、§6.3。[2] 草案按 BFF、token-mediating backend、浏览器 OAuth Client 的顺序比较安全属性，优先建议评估 BFF；这不代表本项目已经选定该方案，也不代表不存在吞吐、部署或直连需求方面的取舍。
+上述角色、流程和风险依据 IETF 浏览器应用草案 §6.1、§6.2、§6.3。[2] 草案按 BFF、token-mediating backend、浏览器 OAuth Client 的顺序比较安全属性，优先建议评估 BFF。标准资料的建议与用户的产品选择分别记录，吞吐、部署或直连需求方面的取舍仍需按实际场景处理。
 
 ## 内存和 localStorage：登录体验不同，均不是 XSS 隔离边界
 
@@ -75,4 +75,4 @@ AT 指 access token，用于调用资源 API；RT 指 refresh token，用于申�
 2. [OAuth 2.0 for Browser-Based Applications，draft-ietf-oauth-browser-based-apps-26](https://www.ietf.org/archive/id/draft-ietf-oauth-browser-based-apps-26.html)：§5 攻击模型，§6.1 BFF，§6.2 token-mediating backend，§6.3 浏览器 OAuth Client，§8 存储，§9.2 发送者约束。本文核对的是明确版本的 **Internet-Draft**，不将其称为已发布 RFC，也不声称它是查询日最新版本。
 3. Spring Security 7.2.0 固定提交源码：[OAuth2RefreshTokenGenerator](https://github.com/spring-projects/spring-security/blob/00d500621a9561f353e63b596f4128230a70862c/oauth2/oauth2-authorization-server/src/main/java/org/springframework/security/oauth2/server/authorization/token/OAuth2RefreshTokenGenerator.java)、[PublicClientAuthenticationConverter](https://github.com/spring-projects/spring-security/blob/00d500621a9561f353e63b596f4128230a70862c/oauth2/oauth2-authorization-server/src/main/java/org/springframework/security/oauth2/server/authorization/web/authentication/PublicClientAuthenticationConverter.java)、[PublicClientAuthenticationProvider](https://github.com/spring-projects/spring-security/blob/00d500621a9561f353e63b596f4128230a70862c/oauth2/oauth2-authorization-server/src/main/java/org/springframework/security/oauth2/server/authorization/authentication/PublicClientAuthenticationProvider.java)、[OAuth2RefreshTokenAuthenticationProvider](https://github.com/spring-projects/spring-security/blob/00d500621a9561f353e63b596f4128230a70862c/oauth2/oauth2-authorization-server/src/main/java/org/springframework/security/oauth2/server/authorization/authentication/OAuth2RefreshTokenAuthenticationProvider.java)。
 
-实际验证：通过 Python `urllib.request` 在线读取两份一手协议文档，逐段核对三类流程、public client RT 条件、CSRF、存储及 XSS 剩余风险；通过 GitHub MCP 核对上述 Spring 官方源码。没有读取旧项目代码，没有搭建或测试浏览器流程。所有架构选择仍是“研究对照，未决定”。
+实际验证：通过 Python `urllib.request` 在线读取两份一手协议文档，逐段核对三类流程、public client RT 条件、CSRF、存储及 XSS 剩余风险；通过 GitHub MCP 核对上述 Spring 官方源码。没有读取旧项目代码，没有搭建或测试浏览器流程。后续产品选择以本文开头链接的决策记录为准，选择方案不等于实现或验收完成。
