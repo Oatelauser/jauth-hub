@@ -1,0 +1,1193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JAuth Hub · 认证中心审核原型</title>
+  <style>
+    :root{color-scheme:light;--ink:#17314f;--muted:#60758b;--blue:#245edb;--pale:#edf4ff;--line:#dbe4ef;--back:#f3f6fa;--white:#fff;--radius:12px}
+    *{box-sizing:border-box}body{margin:0;background:var(--back);color:var(--ink);font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}button,input,select{font:inherit}button{cursor:pointer;border:1px solid var(--line);background:var(--white);color:var(--ink);border-radius:7px;padding:8px 13px;line-height:1.5}button:hover:not(:disabled){border-color:var(--blue);background:#f3f7ff}button:disabled{cursor:default;opacity:.46}button.primary{color:#fff;background:var(--blue);border-color:var(--blue)}button.primary:hover:not(:disabled){background:#174bc0}button.subtle{border-color:transparent;background:transparent}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #7fa9ff;outline-offset:3px}h1,h2,h3,p{margin-top:0}h1{font-size:25px;letter-spacing:-.5px;margin-bottom:6px}h2{font-size:20px;line-height:1.4;margin-bottom:8px}h3{font-size:14px;margin-bottom:12px}p{margin-bottom:12px}small,.muted{color:var(--muted)}code{font-family:Consolas,monospace;word-break:break-all}a{color:var(--blue)}.wrap{max-width:1520px;margin:auto;padding:24px}.intro{display:flex;gap:24px;justify-content:space-between;align-items:center;margin-bottom:18px}.intro p{max-width:890px;margin-bottom:0}.badge{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:12px;background:white;white-space:nowrap}.badge.blue{color:var(--blue);border-color:#c9dafa;background:var(--pale)}.warning{background:#e7effa;border-left:3px solid var(--blue);padding:11px 15px;margin-bottom:18px}.lab{border:1px solid #cbd8e8;border-radius:var(--radius);background:#f8faff;margin-bottom:24px;overflow:hidden}.lab-head{padding:12px 18px;background:#eaf0f8;display:flex;align-items:center;justify-content:space-between;gap:12px}.lab-head strong{letter-spacing:.4px}.lab-body{padding:16px 18px}.lab-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:22px}.state-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.state-block{border-top:1px solid var(--line);padding-top:10px}.state-block h3{margin-bottom:5px;color:var(--muted);font-size:12px}.state-block dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:3px 10px;margin:0;font-size:12px}.state-block dt{color:var(--muted)}.state-block dd{margin:0;overflow-wrap:anywhere}.button-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.lab-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}.lab-controls label{display:flex;gap:8px;align-items:center;font-size:12px}.lab-controls select{min-width:0;max-width:100%;border:1px solid var(--line);padding:5px;background:white;border-radius:5px}.lab-controls .wide{grid-column:1/-1}.lab details{margin-top:14px}.lab summary{cursor:pointer;color:var(--blue);font-size:12px}.guided{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}.tabs{display:flex;gap:6px;overflow:auto;padding:3px 2px 8px}.tabs button{white-space:nowrap;font-size:12px;padding:5px 10px}.tabs button[aria-selected=true]{color:white;background:var(--blue);border-color:var(--blue)}.guide-steps{display:flex;flex-wrap:wrap;gap:8px}.guide-steps button{font-size:12px;text-align:left}.guide-description{font-size:12px;margin:4px 0 12px}.log{padding-left:20px;font-size:12px;color:var(--muted);margin-bottom:0}.product{background:white;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;min-height:600px}.product-head{display:flex;align-items:center;gap:26px;padding:15px 22px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:10px;white-space:nowrap}.brand-mark{background:var(--ink);color:#fff;border-radius:6px;width:29px;height:29px;display:grid;place-items:center;font-weight:700}.area-nav{display:flex;flex-wrap:wrap;gap:4px}.area-nav button{border:0;background:none;border-radius:0;border-bottom:2px solid transparent;padding:9px 12px}.area-nav button.active{color:var(--blue);border-bottom-color:var(--blue)}.preview-note{margin-left:auto;font-size:11px;color:var(--muted);text-align:right}.product-layout{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:565px}.side{border-right:1px solid var(--line);padding:20px 13px;background:#fbfcfe}.side .caption{font-size:11px;letter-spacing:1px;color:var(--muted);padding:0 10px;margin-bottom:12px}.side button{display:block;width:100%;text-align:left;background:none;border-color:transparent;margin-bottom:5px;font-size:13px}.side button.active{background:var(--pale);color:var(--blue)}.side .foot{font-size:11px;padding:18px 10px;color:var(--muted);border-top:1px solid var(--line);margin-top:25px}.content{padding:28px 34px;min-width:0}.crumb{font-size:11px;color:var(--muted);margin-bottom:18px;overflow-wrap:anywhere}.page-title{display:flex;align-items:start;justify-content:space-between;gap:18px;margin-bottom:20px}.page-title p{font-size:13px;color:var(--muted);max-width:650px;margin:0}.card{border:1px solid var(--line);border-radius:10px;padding:20px;background:white;margin-bottom:16px}.card.soft{background:#f7faff}.auth-card{max-width:540px;margin:10px auto}.auth-card h2{font-size:23px}.stack{display:grid;gap:10px}.stack button{width:100%;text-align:center}.field{margin:15px 0}.field label,.field .label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}.field .value{border:1px solid var(--line);background:#f7f9fc;padding:10px 12px;border-radius:6px;color:#47617b}.field select{border:1px solid var(--line);background:white;width:100%;padding:10px;border-radius:6px}.check{display:flex;align-items:start;gap:9px;margin:12px 0}.check input{accent-color:var(--blue);margin-top:5px}.divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:11px;margin:20px 0}.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}.notice{border-left:3px solid #8eadd2;background:#f0f5fc;padding:12px 15px;font-size:13px;margin:15px 0}.status{margin-bottom:20px;padding:10px 13px;background:#f1f6ff;border:1px solid #dbe7fc;border-radius:6px;font-size:13px}.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}.row strong{display:block}.row small{display:block}.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}.metric{font-size:28px;font-weight:600}.scope{border:1px solid var(--line);border-radius:7px;padding:12px;display:flex;gap:10px;margin-bottom:9px}.scope input{accent-color:var(--blue);margin-top:5px}.scope small{display:block}.scope .badge{margin-left:auto;align-self:start}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:12px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:11px;font-weight:500;color:var(--muted);background:#f8fafc}.empty{text-align:center;padding:36px 20px;border:1px dashed var(--line);border-radius:8px}.empty h3{font-size:17px}.statline{display:flex;gap:8px;flex-wrap:wrap}.route-preview{border-top:1px solid var(--line);padding-top:14px;margin-top:20px;font-size:12px;color:var(--muted)}dialog{border:1px solid var(--line);border-radius:12px;padding:26px;max-width:510px;width:calc(100% - 32px);color:var(--ink);box-shadow:0 18px 80px #0e264b33}dialog::backdrop{background:#142b4d66}dialog h2{font-size:20px}dialog .actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:9px;margin-top:22px}.secret-demo{display:block;padding:15px;background:#edf3ff;border:1px dashed #98b6ef;margin:16px 0;font-size:13px}.footer{display:flex;justify-content:space-between;gap:15px;font-size:11px;color:var(--muted);margin:16px 2px 0}.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
+    @media(max-width:1050px){.lab-grid{grid-template-columns:1fr}.product-head{gap:12px;flex-wrap:wrap}.preview-note{margin-left:0}.content{padding:24px}.product-layout{grid-template-columns:170px minmax(0,1fr)}}
+    @media(max-width:680px){.wrap{padding:14px}.intro{display:block}.intro .badge{margin-top:12px}h1{font-size:22px}.lab-body{padding:13px}.state-grid,.lab-controls,.two-col{grid-template-columns:1fr}.lab-controls .wide{grid-column:auto}.state-block dl{grid-template-columns:105px 1fr}.product-head{padding:13px}.area-nav{width:100%;justify-content:space-between;gap:0}.area-nav button{padding:8px}.product-layout{display:block}.side{border-right:0;border-bottom:1px solid var(--line);display:flex;overflow:auto;gap:4px;padding:8px}.side button{white-space:nowrap;width:auto;margin:0;font-size:12px}.side .caption,.side .foot{display:none}.content{padding:20px 16px}.page-title{display:block}.page-title>.button-row{margin-top:12px}.row{align-items:flex-start;flex-wrap:wrap}.footer{display:block}.guide-steps{display:grid;grid-template-columns:1fr}.guide-steps button{width:100%}.product{min-height:500px}}
+  </style>
+  <style>
+:root {
+  --ink:#1b3039; --muted:#4b616c; --paper:#ffffff; --wash:#f5f7f7; --line:#d5dfe0;
+  --brand:#126458; --brand-dark:#143f3c; --pale:#e4efeb; --error:#9a352a;
+  --gap:1rem; --radius:12px; --shadow:0 14px 40px rgba(28,59,57,.07);
+}
+* {box-sizing:border-box}
+body {margin:0; color:var(--ink); background:#f6f7f4; font-family:"Source Sans 3","Microsoft YaHei UI","PingFang SC",sans-serif; line-height:1.55}
+button,input,select,textarea {font:inherit}
+button,select,input:not([type="checkbox"]):not([type="radio"]):not([type="color"]) {min-height:40px}
+button {border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);padding:.48rem .9rem;transition:background .12s,color .12s;cursor:pointer}
+button:hover:not(:disabled) {border-color:#7e9f99;background:#f0f6f4}
+button.primary,.quick-samples button:hover {background:var(--brand);color:white;border-color:var(--brand)}
+button.primary:hover:not(:disabled) {background:var(--brand-dark);color:white}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,textarea:focus-visible {outline:3px solid #2178ae;outline-offset:3px}
+button:disabled {cursor:not-allowed;opacity:.58}
+.wrap {max-width:none;margin:0;padding:0}
+.product {border:0;border-radius:0;box-shadow:none;background:transparent;overflow:visible}
+.product-head {display:flex;position:relative;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;min-height:76px;padding:.8rem clamp(1rem,5vw,5rem);background:white;border-bottom:1px solid var(--line);color:var(--ink)}
+.brand {display:flex;align-items:center;gap:.7rem;white-space:nowrap}
+.brand strong {font:700 24px/1.2 "DM Sans","Segoe UI",sans-serif;letter-spacing:-1px;color:var(--ink)}
+.brand-mark {font:700 24px/33px Georgia,serif;text-align:center;width:34px;height:34px;background:var(--brand-dark);color:#f7faf3;border-radius:9px 9px 3px 9px;display:inline-block}
+.brand-separator {height:19px;border-left:1px solid var(--line);margin:0 .25rem}
+.brand-sub {font-size:.85rem;color:var(--muted)}
+.area-nav {flex:1;justify-content:flex-end;gap:4px}
+.area-nav button {border:0;background:transparent;color:var(--muted);border-radius:7px;min-height:36px}
+.area-nav button.active {background:var(--pale);color:var(--brand-dark)}
+.review-launch,.footer button {font-size:.83rem;white-space:nowrap}
+.product-layout {display:grid;grid-template-columns:minmax(160px,212px) minmax(0,1fr);gap:clamp(1rem,4vw,4rem);max-width:1220px;margin:clamp(1.3rem,4vw,3.6rem) auto;padding:0 clamp(1rem,3vw,2.8rem);min-height:min(620px,70vh)}
+.side {background:transparent;border:0;padding:0;align-self:start;display:flex;gap:.3rem;flex-direction:column}
+.side button {display:block;width:100%;text-align:left;background:transparent;border:none;border-radius:7px;color:#465d67;padding:.52rem .85rem}
+.side button.active {background:var(--pale);color:var(--brand-dark);font-weight:700;border-left:3px solid var(--brand);border-radius:0 7px 7px 0}
+.side .caption,.side .foot {font-size:.82rem;color:var(--muted);padding:.55rem .8rem}
+.content {padding:0;min-width:0;background:transparent;border:0}
+.auth-context {display:none}
+body[data-area=auth] .product-layout {grid-template-columns:minmax(245px,.78fr) minmax(340px,1.22fr);gap:0;max-width:1020px;background:#fff;box-shadow:var(--shadow);border:1px solid var(--line);border-radius:16px;overflow:hidden;padding:0;margin:clamp(1.5rem,6vw,5.5rem) auto;min-height:480px;width:calc(100% - 48px)}
+body[data-area=auth] .side {display:none}
+body[data-area=auth] .content {padding:clamp(1.3rem,3.5vw,3.3rem)}
+body[data-area=auth] .auth-context {display:flex;flex-direction:column;position:relative;overflow:hidden;justify-content:center;gap:1.45rem;background:#153f3d;color:#f1f6f1;padding:clamp(1.6rem,4vw,3.3rem)}
+.auth-context h1 {font-size:clamp(1.6rem,2.6vw,2.45rem);line-height:1.3;letter-spacing:-.04em;color:#fff;margin:.3rem 0 1rem}
+.auth-context p {font-size:.95rem;line-height:1.9;color:#d3e3dc;margin:0}
+.auth-context .context-label,.tenant {font-size:.78rem;color:#b8d6ca}
+.identity-symbol {width:59px;height:64px;position:relative;display:flex;align-items:center;gap:4px;transform:skewY(-18deg)}
+.identity-symbol i {display:block;width:12px;height:29px;border-radius:2px;background:#9cc3b3}.identity-symbol i:nth-child(2){height:40px;background:#c2d9c8}.identity-symbol i:last-child{height:52px;background:#f2efc8}
+.tenant {display:flex;align-items:center;gap:7px;margin-top:1.6rem}.tenant-dot {width:7px;height:7px;border-radius:50%;background:#b2d98e}
+.page-title {margin:0 0 1.3rem}.page-title h2,.content h2 {font-size:clamp(24px,2.6vw,35px);line-height:1.3;letter-spacing:-.035em;color:var(--ink);margin:0 0 .5rem}
+.page-title p,.muted,.content small {color:var(--muted)}
+.card {background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:clamp(.9rem,2vw,1.55rem);box-shadow:none}
+.auth-card {max-width:100%!important;margin:0;border:0;padding:0;box-shadow:none}
+.auth-card .stack {display:grid;gap:.55rem}
+.content .field {display:grid;gap:.32rem;margin:0 0 .85rem}
+.field label,.label {font-size:.85rem;color:#334952;font-weight:650}
+.field input,.field select,.field textarea,form select,form textarea,form input:not([type=checkbox]):not([type=radio]):not([type=color]) {display:block;width:100%;max-width:100%;border:1px solid #b5c5c8;background:white;border-radius:6px;padding:.48rem .66rem;color:var(--ink)}
+input[type=checkbox],input[type=radio]{accent-color:var(--brand)}
+.notice,.status,.route-preview {background:#edf4f1;border:0;border-left:3px solid #76a997;border-radius:4px;color:#254d42;font-size:.87rem;padding:.65rem .85rem;margin:.7rem 0}
+.status:empty {display:none}.row{border-color:var(--line)}
+.crumb {color:var(--muted);font-size:.74rem;margin-bottom:.75rem}.content code,.value,td {overflow-wrap:anywhere}
+.card+.card {margin-top:.8rem}.button-row,.actions {display:flex;gap:.5rem;flex-wrap:wrap}
+.footer {margin:0 auto;max-width:1220px;padding:1rem clamp(1rem,4vw,3rem);border:0;border-top:1px solid var(--line);display:flex;align-items:center;gap:.8rem;color:var(--muted);font-size:.75rem}
+.footer button {margin-left:auto}
+.skip {position:fixed;top:-10rem;left:1rem;z-index:100}.skip:focus{top:.5rem;background:white;padding:.5rem}
+dialog {border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);color:var(--ink);max-width:calc(100vw - 24px)}
+dialog::backdrop {background:rgba(17,42,43,.52)}
+#review-panel {width:min(850px,95vw);max-height:88vh;padding:clamp(1rem,3vw,2rem);overflow:auto}
+.drawer-head {display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem}.drawer-head h2 {margin:0}.drawer-head p{margin:.4rem 0;color:var(--muted)}
+.quick-samples {display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0 1.4rem}
+.lab,.lab-body {margin:0;box-shadow:none;border-radius:8px}.lab-head {background:var(--pale);color:var(--ink)}
+table {width:100%}th{color:var(--muted)}.table-wrap {max-width:100%;overflow:auto}
+details summary{cursor:pointer}.check{align-items:flex-start}
+@media(max-width:760px){.product-head{padding:.65rem 1rem;gap:.6rem}.brand strong{font-size:21px}.area-nav{order:3;flex:1 0 100%;justify-content:flex-start;overflow:auto}.area-nav:empty{display:none}.brand-separator,.brand-sub{display:none}.product-layout{display:block;margin:1rem auto}.side{display:flex;flex-flow:row wrap;gap:.3rem;margin-bottom:1rem}.side .caption,.side .foot{display:none}.side button{width:auto;padding:.38rem .55rem;min-height:38px}.side button.active{border:0;border-radius:7px}.auth-context .identity-symbol,.auth-context .tenant,.auth-context p:not(.context-label){display:none}body[data-area=auth] .product-layout{display:flex;flex-direction:column;width:calc(100% - 24px);min-height:0;margin:1rem auto}body[data-area=auth] .auth-context{padding:1rem 1.25rem;gap:0}.auth-context h1{margin:0;font-size:1.24rem}.auth-context .context-label{font-size:.72rem}.footer{flex-wrap:wrap}.content .page-title{display:block}.content .card:not(.auth-card){padding:1rem}.row{flex-wrap:wrap}.footer span:first-child{display:none}.drawer-head p{font-size:.85rem}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+.auth-card form button[type="submit"].primary {width:100%;margin-top:.25rem;font-weight:650}
+.auth-card .button-row button[data-action="FORGOT"] {border:0;padding-inline:0;background:transparent;color:var(--brand);text-decoration:underline;text-underline-offset:.22em}
+
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="skip" href="#content">跳到主要内容</a>
+  <section class="product" aria-label="认证中心">
+    <header class="product-head"><div class="brand"><span class="brand-mark" aria-hidden="true">J</span><strong>JAuth Hub</strong><span class="brand-separator"></span><span class="brand-sub">认证中心</span></div><nav id="areas" class="area-nav" aria-label="当前账号可用入口"></nav><button type="button" class="review-launch" id="open-review">切换演示场景</button></header>
+    <div class="product-layout"><nav id="sidebar" class="side" aria-label="当前入口页面"></nav>
+      <div class="auth-context" id="auth-context"><div class="identity-symbol" aria-hidden="true"><i></i><i></i><i></i></div><div><p class="context-label">正在访问</p><h1>工作台演示应用</h1><p>通过 JAuth Hub 登录，查看并决定向应用提供哪些账号信息。</p></div><div class="tenant"><span class="tenant-dot"></span>本地演示环境</div></div>
+      <section id="content" tabindex="-1" class="content" aria-label="当前页面"></section></div>
+  </section>
+  <footer class="footer"><span>JAuth Hub</span><span>交互原型 · 请使用页面提供的演示数据</span><button type="button" id="open-review-footer">角色与场景</button></footer>
+  <dialog id="review-panel" aria-labelledby="review-title"><header class="drawer-head"><div><h2 id="review-title">角色与场景</h2><p>选择演示身份，或按步骤检查一个流程。切换样本会重置本轮演示。</p></div><button type="button" id="close-review">关闭</button></header>
+    <div class="field"><label for="review-list-state">当前列表的演示状态</label><select id="review-list-state"><option value="ready">正常数据</option><option value="loading">加载中</option><option value="empty">空列表</option><option value="error">读取失败</option><option value="unauthorized">无权限</option></select></div><div class="quick-samples"><button type="button" data-sample="login">登录与授权</button><button type="button" data-sample="member">普通用户</button><button type="button" data-sample="developer">开发者</button><button type="button" data-sample="admin">管理员</button></div>  <section class="lab" aria-label="原型控制台">
+    <div class="lab-head"><strong>原型控制台</strong><div><span class="badge">这里只设置演示条件</span> <button id="reset" class="subtle" type="button">重置全部</button></div></div>
+    <div class="lab-body"><div class="lab-grid"><div><h3>当前完整状态</h3><div id="state" class="state-grid"></div></div><div><h3>自由探索 · 样本与策略</h3><div id="controls" class="lab-controls"></div><div id="freeplay" class="button-row"></div><details><summary>查看本次模拟事件记录</summary><ol id="events" class="log"></ol></details></div></div>
+      <section class="guided" aria-label="引导场景"><h3>按步骤体验</h3><div id="scenario-tabs" class="tabs" role="tablist" aria-label="流程场景"></div><div id="scenario-panel" role="tabpanel" aria-labelledby="scenario-tab-0"></div></section>
+    </div>
+  </section>
+</dialog>
+</main>
+<dialog id="modal" aria-labelledby="modal-title"></dialog>
+<script>
+/* Pure, in-memory state model. All values are deliberately fictional. */
+const AuthModel = (() => {
+  const initial = () => ({area:'auth',page:'login',actor:'member',phase:'anonymous',mfaEnrolled:true,remember:false,localSignup:false,externalSignup:false,mailPolicy:'required',externalMode:'existing',externalPending:false,provider:'GitHub',emailVerified:false,draft:null,createdAccounts:0,sessionCount:0,upstreamSession:true,bindings:['GitHub','Google'],passwordUsable:true,remainingVerified:false,consent:['openid'],selectedScopes:['openid','profile','email'],issuedScopes:[],accessCount:0,refreshCount:0,codeCount:0,authRequest:true,devOpen:false,targetDeveloper:false,providerUpdates:0,apps:[{name:'工作台演示应用',type:'confidential'}],quota:3,secrets:1,secretVisible:false,secretGeneration:1,service:'up',reauth:false,intent:null,dialog:null,notice:'从登录页面开始，或选择一个引导场景。',events:[],result:null});
+  const known = s => s.phase === 'authenticated';
+  const developer = s => known(s) && (s.actor==='developer'||s.actor==='admin'||s.devOpen);
+  const admin = s => known(s)&&s.actor==='admin'&&s.mfaEnrolled;
+  const say = (s,message) => {s.notice=message;s.events=[message,...s.events].slice(0,9);return s;};
+  const go = (s,page,area) => {s.page=page;if(area)s.area=area;};
+  const invalidate = s => {s.phase='anonymous';s.sessionCount=0;s.accessCount=0;s.refreshCount=0;s.codeCount=0;s.authRequest=false;s.reauth=false;s.intent=null;s.dialog=null;};
+  const requireSession = s => {if(known(s))return true;go(s,'login','auth');say(s,'此操作需要完整登录；重新登录后请主动重新发起，危险操作不会自动重放。');return false;};
+  const serviceAvailable = s => {if(s.service==='up')return true;s.intent=null;s.dialog=null;say(s,'服务暂不可用，操作未执行。可模拟恢复连接，再手动发起操作；不要把它当作密码失效。');return false;};
+  const completeLogin = s => {s.phase='authenticated';s.sessionCount=Math.max(1,s.sessionCount);go(s,s.authRequest?'consent':'overview',s.authRequest?'auth':'account');say(s,s.authRequest?'完整登录已完成，请确认本次授权请求。':'已恢复登录。此前未完成的敏感操作不会自动执行。');};
+  const commitAccount = (s,kind) => {const enabled=kind==='external'?s.externalSignup:s.localSignup;if(!enabled){s.draft=null;go(s,kind==='external'?'external':'register','auth');return say(s,'最终建号时再次检查：开户已关闭，没有创建账号。');}if(s.mailPolicy==='required'&&!s.emailVerified){s.draft=kind;go(s,'verify','auth');return say(s,'需要先完成邮箱验证；尚未创建可用账号。');}s.createdAccounts+=1;s.externalPending=false;s.draft=null;s.actor='member';s.mfaEnrolled=false;s.bindings=kind==='external'?[s.provider]:[];s.passwordUsable=kind==='local';s.externalMode='existing';s.consent=[];s.issuedScopes=[];s.accessCount=0;s.refreshCount=0;s.codeCount=0;s.apps=[];s.secrets=0;s.secretVisible=false;s.reauth=false;s.remainingVerified=false;s.intent=null;s.dialog=null;s.result=null;s.phase='authenticated';s.sessionCount=1;s.authRequest=false;go(s,'overview','account');return say(s,'已明确确认并创建独立的本系统账号；未按邮箱合并既有账号。');};
+  function reduce(previous,action){
+    if(action.type==='RESET')return initial();
+    const s=structuredClone(previous);const type=action.type;
+    if(type==='FIXTURE'){const n=initial();n.actor=action.actor||'member';n.phase=action.phase||'authenticated';n.sessionCount=n.phase==='authenticated'?2:0;n.accessCount=n.phase==='authenticated'?2:0;n.refreshCount=n.phase==='authenticated'?1:0;n.codeCount=n.phase==='authenticated'?1:0;n.consent=['openid','profile'];n.authRequest=false;n.mfaEnrolled=action.mfaEnrolled!==false;n.area=action.area||'account';n.page=action.page||'overview';return say(n,'已载入明确标注的模拟样本；这不是产品中的权限切换功能。');}
+    if(type==='POLICY'){s[action.key]=action.value;return say(s,'演示策略已调整；开户提交时仍会重新检查开关。');}
+    if(type==='NAV'){s.secretVisible=false;s.dialog=null;go(s,action.page,action.area);return s;}
+    if(type==='REMEMBER'){s.remember=action.value;return s;}
+    if(type==='SCOPE'){if(action.value&&!s.selectedScopes.includes(action.scope))s.selectedScopes.push(action.scope);if(!action.value)s.selectedScopes=s.selectedScopes.filter(x=>x!==action.scope);return say(s,'只调整本次请求；已发令牌和历史同意尚未改变。');}
+    if(type==='LOGIN'){if(!serviceAvailable(s))return s;if(!s.passwordUsable)return say(s,'当前模拟账号没有本地密码，请使用已绑定的外部登录方式。');s.phase='pending';if(s.actor==='admin'&&!s.mfaEnrolled){go(s,'totp','account');return say(s,'管理员仅完成初步认证。必须先设置 TOTP，尚不能进入管理内容。');}if(s.mfaEnrolled){go(s,'mfa','auth');return say(s,'模拟密码验证通过；还需完成本系统要求的二次验证。');}completeLogin(s);return s;}
+    if(type==='MFA'){if(!s.mfaEnrolled)return say(s,'尚未设置验证器，请先完成必要设置，不能直接跳过。');if(s.phase!=='pending')return say(s,'当前没有待完成的二次验证，请先开始登录。');completeLogin(s);return s;}
+    if(type==='ENROLL'){if(s.phase!=='pending'&&!known(s))return say(s,'先完成初步认证，才能设置验证器。');s.mfaEnrolled=true;if(s.phase==='pending')completeLogin(s);else say(s,'已模拟完成 TOTP 登记及动态码验证。');return s;}
+    if(type==='UPSTREAM'){if(!serviceAvailable(s))return s;s.provider=action.provider||'GitHub';if(s.externalMode==='existing'&&s.bindings.includes(s.provider)){s.phase='pending';if(s.actor==='admin'&&!s.mfaEnrolled){go(s,'totp','account');return say(s,'上游登录成功不能代替管理员的本地 TOTP 要求。');}if(s.mfaEnrolled){go(s,'mfa','auth');return say(s,'已模拟复用上游会话；本系统已有绑定仍须完成本地二次验证。');}completeLogin(s);return s;}s.externalPending=true;s.phase='anonymous';go(s,'external','auth');return say(s,s.externalSignup?'外部身份已确认。是否创建本系统账号仍需用户主动确认。':'外部身份认证成功，但第三方开户关闭：没有创建本系统账号。');}
+    if(type==='TRUST_EMAIL'){s.emailVerified=true;return say(s,'模拟已按明确信任策略认可上游验证邮箱；不触发开户或自动合并。');}
+    if(type==='LOCAL_CREATE'){if(known(s))return say(s,'当前已登录，请先退出当前账号再模拟新注册。');if(!serviceAvailable(s))return s;return commitAccount(s,'local');}
+    if(type==='EXTERNAL_CREATE'){if(!s.externalPending)return say(s,'没有待确认的外部身份，请先模拟上游认证。');if(!serviceAvailable(s))return s;return commitAccount(s,'external');}
+    if(type==='VERIFY_EMAIL'){s.emailVerified=true;if(s.draft)return commitAccount(s,s.draft);return say(s,'模拟邮箱验证完成；没有自动创建账号。');}
+    if(type==='FORGOT'){go(s,'forgot','auth');return s;}
+    if(type==='RECOVERY_SENT'){return say(s,s.mailPolicy==='none'?'无邮件部署不发送邮件。请联系管理员进行受控身份核验；此按钮不会建立登录会话。':'若账号符合条件，将收到恢复说明。演示使用统一响应，避免暴露账号是否存在。');}
+    if(type==='AUTHORIZE'){if(!requireSession(s)||!serviceAvailable(s))return s;if(!s.authRequest)return say(s,'此授权上下文已完成或失效，请主动开始新的授权请求。');s.issuedScopes=[...s.selectedScopes];s.consent=[...new Set([...s.consent,...s.selectedScopes])];s.accessCount+=1;s.refreshCount+=1;s.codeCount=0;s.authRequest=false;s.result='authorized';go(s,'result','auth');return say(s,'仅批准本次已选择的权限。模拟完成授权码兑换；未显示任何真实令牌。');}
+    if(type==='DENY'){s.authRequest=false;s.result='denied';go(s,'result','auth');return say(s,'本次请求已拒绝，没有为本次请求签发令牌；既有授权不因此撤销。');}
+    if(type==='NEW_AUTH'){s.authRequest=true;s.selectedScopes=['openid','profile','email'];s.codeCount=0;go(s,known(s)?'consent':'login','auth');return say(s,'已开始新的模拟授权请求。首次及新增权限仍需确认。');}
+    if(type==='SENSITIVE'){if(!requireSession(s)||!serviceAvailable(s))return s;if(action.intent==='provider-save'&&!admin(s))return say(s,'只有完成本地二次验证的管理员可修改上游配置。');if(['rotate','expire-secret','create-app'].includes(action.intent)&&!developer(s))return say(s,'尚未获得开发者权限，不能管理应用。切换入口不会改变权限。');if(action.intent==='rotate'&&s.secrets>=2)return say(s,'已达到两把有效 secret 的上限；请等待旧凭据重叠期结束。');if(action.intent==='unlink'&&!s.bindings.includes('GitHub'))return say(s,'GitHub 已解绑，没有可重复执行的解绑操作。');s.intent=action.intent;s.remainingVerified=false;s.dialog='confirm';return say(s,'请先阅读影响说明，在同一面板完成必要验证后再执行。');}
+    if(type==='REAUTH'){if(!s.intent||s.dialog!=='confirm')return say(s,'当前没有待处理的重新认证请求。');s.reauth=true;s.dialog='confirm';return say(s,'已模拟完成当前账号所需的重新认证；该状态不由普通上游跳转冒充。');}
+    if(type==='VERIFY_REMAINING'){if(s.dialog!=='confirm'||s.intent!=='unlink'||!s.reauth)return s;if(!s.passwordUsable&&s.bindings.length<2)return say(s,'没有其他实际可用登录方式，不能解绑最后一种方式。');s.remainingVerified=true;s.dialog='confirm';return say(s,'已模拟实际验证保留的登录方式；不是只检查绑定数量。');}
+    if(type==='CANCEL'){s.dialog=null;s.intent=null;s.secretVisible=false;return say(s,'已取消；没有执行敏感操作。');}
+    if(type==='CONFIRM'){if(s.dialog!=='confirm'||!s.intent)return say(s,'没有可确认的操作。');if(!requireSession(s)||!serviceAvailable(s))return s;const intent=s.intent;if(['unlink','rotate','bind','provider-save'].includes(intent)&&!s.reauth)return say(s,'必要的重新认证尚未完成。');if(intent==='unlink'&&!s.remainingVerified)return say(s,'尚未验证剩余登录方式，不能解绑。');s.dialog=null;s.intent=null;if(intent==='revoke'){s.consent=[];s.accessCount=0;s.refreshCount=0;s.codeCount=0;s.authRequest=false;go(s,'applications','account');return say(s,'该应用的同意、全部访问/刷新令牌和未兑换授权码已模拟撤销；旧上下文不能恢复它。对方账号与会话不被直接删除。');}if(intent==='logout-all'||intent==='unlink'){if(intent==='unlink')s.bindings=s.bindings.filter(x=>x!=='GitHub');invalidate(s);go(s,'login','auth');return say(s,intent==='unlink'?'GitHub 已解绑；本系统全部会话、AT/RT 和未兑换授权码失效。保留其他绑定与授权同意，不退出上游。':'本系统全部设备会话、AT/RT 和未兑换授权码失效。保留账号、绑定及授权同意，不退出上游。');}if(intent==='rotate'){s.secrets+=1;s.secretGeneration+=1;s.secretVisible=true;s.dialog='secret';return say(s,'新 secret 已模拟生成，仅本次展示；旧值继续重叠24小时。既有令牌保持有效。');}if(intent==='provider-save'){if(!admin(s))return say(s,'管理员权限校验未通过。');s.providerUpdates+=1;go(s,'providers','admin');return say(s,'已模拟保存网页维护的提供方配置与替换凭据。明文不可回读；部署引用配置仍为只读。');}if(intent==='bind'){if(!s.bindings.includes('GitHub'))s.bindings.push('GitHub');return say(s,'已模拟显式绑定 GitHub。不会按相同邮箱自动合并任何账号。');}return s;}
+    if(type==='CLOSE_SECRET'){s.secretVisible=false;s.dialog=null;return say(s,'一次性凭据展示已关闭。再次进入凭据页只能看到元数据。');}
+    if(type==='EXPIRE_SECRET'){if(!developer(s))return say(s,'需具备开发者权限。');s.secrets=1;return say(s,'已模拟24小时重叠结束，旧 secret 失效；既有令牌不受例行轮转影响。');}
+    if(type==='CREATE_APP'){if(!requireSession(s)||!serviceAvailable(s))return s;if(!developer(s))return say(s,'需要开发者权限；管理员可授予，或部署策略向全员开放。');if(s.apps.length>=s.quota)return say(s,'已达到演示配额3个应用，没有创建新应用。');s.apps.push({name:'示例应用 '+(s.apps.length+1),type:action.clientType||'confidential'});go(s,'apps','developer');return say(s,'已模拟创建自己的应用；public client 不生成 secret，回调需精确登记。');}
+    if(type==='LOGOUT'){if(known(s)){s.phase='anonymous';s.sessionCount=Math.max(0,s.sessionCount-1);}s.dialog=null;s.intent=null;s.reauth=false;go(s,'login','auth');return say(s,'仅结束本系统当前会话；其他设备、既有令牌、绑定和授权同意未因此全部撤销。');}
+    if(type==='OUTAGE'){s.service='down';s.dialog=null;s.intent=null;return say(s,'已模拟服务暂不可用。认证状态不自动改成凭据失效；危险操作待重新发起。');}
+    if(type==='RETRY'){s.service='up';return say(s,'连接已模拟恢复，仅恢复可用性，没有重放先前的写操作。');}
+    if(type==='EXPIRE_SESSION'){s.phase='expired';s.sessionCount=Math.max(0,s.sessionCount-1);s.dialog=null;s.intent=null;s.reauth=false;s.authRequest=false;go(s,'login','auth');return say(s,'当前会话已过期。请重新登录；先前撤销、解绑或创建动作不会自动恢复执行。');}
+    if(type==='ADMIN_GRANT'){if(!admin(s))return say(s,'需要完成本地 TOTP 的管理员权限。');s.targetDeveloper=!s.targetDeveloper;return say(s,'已模拟'+(s.targetDeveloper?'授予':'撤回')+'目标用户开发者权限；当前预览账号身份未改变。');}if(type==='ADMIN_SETTING'){if(!admin(s))return say(s,'需要完成本地 TOTP 的管理员权限。');s[action.key]=action.value;return say(s,'已模拟更新部署准入策略。建号提交仍重新检查开关，邮件故障不会自动降级策略。');}if(type==='RECOVERY_INFO'){return say(s,'恢复先由有权限管理员核验，再发起受控重置，不直接登录。全部管理员失访由部署方应急处理，没有公开绕过入口。');}
+    if(type==='VIEW_RECOVERY'){if(!requireSession(s))return s;return say(s,'这里只预览恢复码管理入口。生成、展示及消费的详细交互待页面评审，不产生实际恢复码。');}
+    return s;
+  }
+  return {initial,reduce,known,developer,admin};
+})();
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const button = (label,type,data={},primary=false,disabled=false) => `<button type="button" ${primary?'class="primary"':''} data-action="${type}" ${Object.entries(data).map(([k,v])=>`data-${k}="${esc(v)}"`).join(' ')} ${disabled?'disabled':''}>${label}</button>`;
+const navButton=(label,page,area)=>button(label,'NAV',{page,area});
+const areaNames={auth:'认证入口',account:'我的账号',developer:'开发者',admin:'管理员'};
+const menus={auth:[['login','登录','/login'],['register','本地注册','/register'],['external','第三方开户','/register/external'],['mfa','二次验证','/auth/mfa'],['consent','授权确认','/oauth/consent'],['forgot','找回密码','/password/forgot'],['result','授权结果','/auth/result']],account:[['overview','账号概览','/account'],['security','安全设置','/account/security'],['connections','账号绑定','/account/connections'],['applications','已授权应用','/account/applications'],['sessions','登录会话','/account/sessions'],['totp','验证器设置','/account/security/totp'],['recovery','恢复码','/account/security/recovery-codes']],developer:[['apps','我的应用','/developer/apps'],['create','创建应用','/developer/apps/new'],['credentials','应用凭据','/developer/apps/demo/credentials'],['integration','接入指引','/developer/apps/demo/integration']],admin:[['users','用户管理','/admin/users'],['admin-apps','应用管理','/admin/apps'],['providers','上游登录配置','/admin/providers'],['settings','注册与部署策略','/admin/settings'],['scopes','权限目录','/admin/scopes'],['audit','安全审计','/admin/audit']]};
+const scenarios=[
+ {name:'登录与授权',description:'已有账号开启了 TOTP；取消可选 email 只影响本次令牌，不会撤销历史授权。',setup:()=>AuthModel.initial(),steps:[['模拟密码验证',{type:'LOGIN'}],['模拟通过 TOTP',{type:'MFA'}],['取消可选邮箱权限',{type:'SCOPE',scope:'email',value:false}],['批准本次授权',{type:'AUTHORIZE'}]]},
+ {name:'开户关闭',description:'上游认证成功不等于本地开户。默认关闭第三方开户时，最终提交仍不得创建账号。',setup:()=>({...AuthModel.initial(),externalMode:'new'}),steps:[['模拟 GitHub 首次认证',{type:'UPSTREAM',provider:'GitHub'}],['尝试确认开户（应拦截）',{type:'EXTERNAL_CREATE'}]]},
+ {name:'外部首次开户',description:'开启第三方开户后，还需用户确认与邮件策略检查；不按邮箱合并账号。',setup:()=>({...AuthModel.initial(),externalSignup:true,externalMode:'new'}),steps:[['模拟 Google 首次认证',{type:'UPSTREAM',provider:'Google'}],['模拟可信已验证邮箱',{type:'TRUST_EMAIL'}],['明确确认创建账号',{type:'EXTERNAL_CREATE'}]]},
+ {name:'建号前关闭',description:'流程开始时允许开户，但用户确认前管理员关闭开关，提交必须重新检查。',setup:()=>({...AuthModel.initial(),externalSignup:true,externalMode:'new',emailVerified:true}),steps:[['模拟外部身份认证',{type:'UPSTREAM',provider:'GitHub'}],['模拟关闭第三方开户',{type:'POLICY',key:'externalSignup',value:false}],['最终确认（不得建号）',{type:'EXTERNAL_CREATE'}]]},
+ {name:'无邮件找回',description:'无邮件是显式部署策略，可没有邮箱。找回页面提供管理员核验说明，不伪装成发信成功。',setup:()=>({...AuthModel.initial(),mailPolicy:'none'}),steps:[['打开找回页面',{type:'FORGOT'}],['查看受控恢复说明',{type:'RECOVERY_SENT'}]]},
+ {name:'撤销应用',description:'撤销该用户对演示应用的同意、所有令牌与未兑换授权码；保留本系统登录。',setup:()=>AuthModel.reduce(AuthModel.initial(),{type:'FIXTURE',page:'applications'}),steps:[['打开撤销确认',{type:'SENSITIVE',intent:'revoke'}],['确认完整撤销',{type:'CONFIRM'}],['再次主动申请授权',{type:'NEW_AUTH'}]]},
+ {name:'全设备退出',description:'全部本系统会话、AT/RT、授权码失效；账号、绑定与同意保留，上游会话不被清除。',setup:()=>AuthModel.reduce(AuthModel.initial(),{type:'FIXTURE',page:'sessions'}),steps:[['查看退出影响',{type:'SENSITIVE',intent:'logout-all'}],['确认退出所有设备',{type:'CONFIRM'}]]},
+ {name:'解绑身份',description:'先再认证，再验证保留方式实际可用，最后确认解绑与全系统会话失效。',setup:()=>AuthModel.reduce(AuthModel.initial(),{type:'FIXTURE',page:'connections'}),steps:[['申请解绑 GitHub',{type:'SENSITIVE',intent:'unlink'}],['模拟必要再认证',{type:'REAUTH'}],['模拟验证保留方式',{type:'VERIFY_REMAINING'}],['确认解绑及全部失效',{type:'CONFIRM'}]]},
+ {name:'凭据轮转',description:'只给机密客户端生成模拟 secret；最多两把有效。关闭展示后不能再读出，旧令牌不被例行轮转撤销。',setup:()=>AuthModel.reduce(AuthModel.initial(),{type:'FIXTURE',actor:'developer',area:'developer',page:'credentials'}),steps:[['发起轮转',{type:'SENSITIVE',intent:'rotate'}],['模拟再认证',{type:'REAUTH'}],['生成并展示假密钥',{type:'CONFIRM'}],['关闭一次性展示',{type:'CLOSE_SECRET'}],['再次轮转（达到上限）',{type:'SENSITIVE',intent:'rotate'}],['模拟重叠24小时结束',{type:'EXPIRE_SECRET'}]]},
+ {name:'故障与过期',description:'暂不可用只提供重试。恢复连接或重新登录，都不自动重放刚才的危险操作。',setup:()=>AuthModel.reduce(AuthModel.initial(),{type:'FIXTURE',page:'applications'}),steps:[['模拟服务故障',{type:'OUTAGE'}],['尝试撤销（不执行）',{type:'SENSITIVE',intent:'revoke'}],['恢复连接（不重放）',{type:'RETRY'}],['模拟当前会话过期',{type:'EXPIRE_SESSION'}],['重新模拟密码登录',{type:'LOGIN'}],['模拟 TOTP 登录完成',{type:'MFA'}]]},
+ {name:'管理员受限',description:'管理员初步认证不是管理权限。没有配置 TOTP 时，只能访问设置和验证流程。',setup:()=>({...AuthModel.initial(),actor:'admin',mfaEnrolled:false,authRequest:false}),steps:[['模拟密码登录',{type:'LOGIN'}],['尝试进入用户管理',{type:'NAV',page:'users',area:'admin'}],['返回必要设置',{type:'NAV',page:'totp',area:'account'}],['模拟设置并验证 TOTP',{type:'ENROLL'}],['再进入用户管理',{type:'NAV',page:'users',area:'admin'}]]}
+];
+let state=AuthModel.initial(),scenarioIndex=0,stepIndex=0,modalReturn=null;
+const phaseNames={anonymous:'未登录',pending:'初步认证，待二次验证',authenticated:'已完整登录',expired:'当前会话已过期'};
+const actorNames={member:'普通用户',developer:'已授予开发者权限的用户',admin:'管理员'};
+function dispatch(action){const expected=scenarios[scenarioIndex].steps[stepIndex]?.[1];if(expected&&expected.type===action.type&&(!expected.intent||expected.intent===action.intent)&&(!expected.scope||(expected.scope===action.scope&&expected.value===action.value)))stepIndex++;state=AuthModel.reduce(state,action);render();}
+function fields(title,items){return `<section class="state-block"><h3>${title}</h3><dl>${items.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>`;}
+function renderState(){
+ $('state').innerHTML=fields('身份与会话',[['样本身份',actorNames[state.actor]],['本系统认证',phaseNames[state.phase]],['TOTP',state.mfaEnrolled?'已配置':'未配置'],['本系统会话数',state.sessionCount],['上游会话',state.upstreamSession?'仍有效（模拟）':'无'],['保持登录',state.remember?'用户主动选择':'未选择'],['重新认证',state.reauth?'刚完成（模拟）':'未完成/已失效']])+fields('开户与绑定',[['本地 / 外部开户',`${state.localSignup?'开':'关'} / ${state.externalSignup?'开':'关'}`],['邮件策略',state.mailPolicy==='required'?'要求已验证邮箱':'内网无邮件，可无邮箱'],['外部身份',state.externalPending?`${state.provider} 待用户确认`:'无待确认身份'],['已验证邮箱',state.emailVerified?'已模拟验证':'未验证'],['本次新建账号',state.createdAccounts],['待验证开户草稿',state.draft==='external'?'第三方开户':state.draft==='local'?'本地注册':'无'],['保留绑定',state.bindings.join('、')||'无'],['保留方式验证',state.remainingVerified?'已实际模拟验证':'未验证']])+fields('授权与令牌',[['历史同意',state.consent.join('、')||'无'],['本次选择',state.selectedScopes.join('、')],['最近签发范围',state.issuedScopes.join('、')||'尚未签发'],['有效 AT / RT',`${state.accessCount} / ${state.refreshCount}（示例应用）`],['未兑换授权码',state.codeCount],['待授权上下文',state.authRequest?'有效':'无 / 已失效']])+fields('应用与操作',[['开发者权限',AuthModel.developer(state)?'当前可使用':'当前不可使用'],['全员开发者策略',state.devOpen?'开启':'关闭，需管理员授予'],['自己的应用 / 配额',`${state.apps.length} / ${state.quota}`],['有效 secret 数',state.secrets],['新密钥一次展示',state.secretVisible?'正在展示假密钥':'已隐藏 / 未生成'],['上游配置修改次数',state.providerUpdates],['目标开发者权限',state.targetDeveloper?'已授予':'未授予'],['服务状态',state.service==='up'?'可用':'暂不可用'],['待确认动作',({revoke:'撤销应用',unlink:'解绑 GitHub','logout-all':'全设备退出',rotate:'轮转密钥',bind:'绑定 GitHub','provider-save':'修改上游配置'})[state.intent]||'无']]);
+ $('controls').innerHTML=`<label>样本账号<select id="actor-select"><option value="member" ${state.actor==='member'?'selected':''}>普通用户（有 TOTP）</option><option value="developer" ${state.actor==='developer'?'selected':''}>开发者（有 TOTP）</option><option value="admin" ${state.actor==='admin'?'selected':''}>管理员</option></select></label><label>外部身份<select id="external-select"><option value="existing" ${state.externalMode==='existing'?'selected':''}>已有本地绑定</option><option value="new" ${state.externalMode==='new'?'selected':''}>首次出现的身份</option></select></label><label><input type="checkbox" data-policy="localSignup" ${state.localSignup?'checked':''}>允许本地注册</label><label><input type="checkbox" data-policy="externalSignup" ${state.externalSignup?'checked':''}>允许第三方开户</label><label><input type="checkbox" data-policy="devOpen" ${state.devOpen?'checked':''}>开发者权限向全员开放</label><label>邮件策略<select id="mail-select"><option value="required" ${state.mailPolicy==='required'?'selected':''}>要求验证邮箱</option><option value="none" ${state.mailPolicy==='none'?'selected':''}>内网无邮件</option></select></label>`;
+ $('freeplay').innerHTML=button('载入已登录样本','LOAD_AUTH')+button('载入管理员未设 TOTP','LOAD_ADMIN_PENDING')+button('模拟服务故障','OUTAGE')+button('模拟连接恢复','RETRY')+button('模拟会话过期','EXPIRE_SESSION')+button('新授权请求','NEW_AUTH')+navButton('直达注册页（关闭说明）','register','auth');
+ $('events').innerHTML=(state.events.length?state.events:['尚未执行任何操作。']).map(x=>`<li>${esc(x)}</li>`).join('');
+}
+function renderGuide(){const scene=scenarios[scenarioIndex];$('scenario-tabs').innerHTML=scenarios.map((x,i)=>`<button id="scenario-tab-${i}" type="button" role="tab" aria-controls="scenario-panel" aria-selected="${i===scenarioIndex}" data-scene="${i}">${x.name}</button>`).join('');$('scenario-panel').setAttribute('aria-labelledby','scenario-tab-'+scenarioIndex);$('scenario-panel').innerHTML=`<p class="guide-description">${esc(scene.description)} <button type="button" class="subtle" data-restart="true">重新开始本场景</button></p><div class="guide-steps">${scene.steps.map(([name],i)=>`<button type="button" data-step="${i}" ${i!==stepIndex?'disabled':''} class="${i===stepIndex?'primary':''}">${i<stepIndex?'✓':i+1} ${esc(name)}</button>`).join('')}</div>${stepIndex===scene.steps.length?'<p class="guide-description">本场景已走完。请观察状态变化，也可在产品预览内继续自由操作。</p>':''}`;}
+function title(name,description,extra=''){return `<div class="page-title"><div><h2>${name}</h2><p>${description}</p></div>${extra}</div>`;}
+const note=text=>`<div class="notice">${text}</div>`;
+const routesPreview=text=>`<div class="route-preview">路由预览 · ${text}。当前仅验证流程，不连接真实服务。</div>`;
+function login(){return `<div class="card auth-card">${title('登录你的账号','继续前往「工作台演示应用」，或管理自己的账号。')}<div class="field"><span class="label">模拟账号</span><div class="value">demo.user@example.invalid · ${actorNames[state.actor]}</div></div><p class="muted">不输入密码；下一步只模拟凭证验证。</p><div class="stack">${button('模拟密码验证并继续','LOGIN',{},true)}</div>${state.actor!=='admin'?`<label class="check"><input id="remember" type="checkbox" ${state.remember?'checked':''}><span>保持登录 <small>（闲置7天，最长30天；仅演示选择）</small></span></label>`:note('管理员不提供长期保持登录。')}<div class="divider">或使用已配置的身份提供方</div><div class="stack">${button('使用 GitHub（模拟）','UPSTREAM',{provider:'GitHub'})}${button('使用 Google（模拟）','UPSTREAM',{provider:'Google'})}</div><div class="button-row">${state.localSignup?navButton('注册账号','register','auth'):''}${button('找回密码','FORGOT')}</div><small>上游已登录不会自动建立本系统会话，仍执行本地准入与 MFA。</small></div>`;}
+function registration(external){const enabled=external?state.externalSignup:state.localSignup;return `<div class="card auth-card">${title(external?'创建本系统账号':'注册账号',external?`你已通过 ${esc(state.provider)} 身份认证。本系统会创建独立账号，需要你明确确认。`:'注册是否可用由管理员的部署策略决定。')}${external&&!state.externalPending?note('尚无待确认的外部身份。请先从登录页模拟首次外部身份认证。'):''}${!enabled?note(`<strong>${external?'第三方首次开户':'本地自助注册'}当前关闭</strong><br>可以返回登录已有账号。外部认证成功不会越过关闭策略。`):''}<div class="field"><span class="label">模拟联系邮箱</span><div class="value">${state.mailPolicy==='none'?'此部署不要求填写邮箱':'new.user@example.invalid'}</div></div>${state.mailPolicy==='required'?`<p class="muted">邮箱需验证；相同邮箱不会自动合并账号。</p>${external?button('模拟可信提供方已验证邮箱','TRUST_EMAIL'):''}`:note('无邮件部署允许无邮箱账号。恢复访问需走管理员核验流程。')}<div class="button-row">${button(external?'确认创建独立账号（模拟）':'提交本地注册（模拟）',external?'EXTERNAL_CREATE':'LOCAL_CREATE',{},true,!enabled||(external&&!state.externalPending))}${navButton('返回登录','login','auth')}</div><small>服务端最终建号时再次检查开户开关；控制台可模拟中途关闭。</small></div>`;}
+function consent(){return `<div class="card auth-card">${title('工作台演示应用请求授权','由「示例开发团队」登记 · https://workspace.example.invalid/callback')}<span class="badge blue">应用身份与回调已模拟校验</span><p style="margin-top:16px">授权后，此应用可在你批准的范围内访问资料。取消可选权限只影响本次授权。</p>${[['openid','识别你的身份','必需，用于 OIDC 登录'],['profile','读取基本资料','可选，名称和头像等'],['email','读取邮箱信息','可选，仅返回允许公开的邮箱声明']].map(([scope,name,desc])=>`<label class="scope"><input type="checkbox" data-scope="${scope}" ${state.selectedScopes.includes(scope)?'checked':''} ${scope==='openid'?'disabled':''}><span><strong>${name}</strong><small>${scope} · ${desc}</small></span><span class="badge">${state.consent.includes(scope)?'已同意':'新增'}</span></label>`).join('')}${!state.authRequest?note('本次上下文已经完成或失效，请主动发起新请求。'):''}<div class="button-row">${button('同意已选权限（模拟）','AUTHORIZE',{},true,!state.authRequest||!AuthModel.known(state))}${button('拒绝本次请求','DENY',{},false,!state.authRequest)}${button('开始新请求','NEW_AUTH')}</div>${!AuthModel.known(state)?note('需要完成登录与本地二次验证后才能同意。'):''}</div>`;}
+function mfa(){return `<div class="card auth-card">${title('完成二次验证','本系统要求的验证器校验不会被普通上游登录代替。')}<div class="field"><span class="label">验证码</span><div class="value">••• ••• · 不输入真实验证码</div></div><div class="stack">${button('模拟验证器动态码通过','MFA',{},true,state.phase!=='pending')}${button('模拟一次性恢复码通过','MFA',{},false,state.phase!=='pending')}</div><p class="muted" style="margin-top:15px">验证器和恢复码都不可用时，联系管理员进行受控核验。管理员不能直接签发你的会话。</p></div>`;}
+function overview(){return `${title('我的账号','统一查看你在本系统的身份与安全状态。')}<div class="two-col"><div class="card"><h3>模拟用户</h3><div class="metric">Demo User</div><p class="muted">内部稳定用户标识：demo-user-01</p><div class="statline"><span class="badge">${actorNames[state.actor]}</span><span class="badge">${phaseNames[state.phase]}</span></div></div><div class="card"><h3>账号安全</h3><p>TOTP ${state.mfaEnrolled?'已启用':'未启用'} · ${state.bindings.length} 个外部登录方式</p>${navButton('管理账号安全','security','account')}</div></div><div class="card"><h3>常用操作</h3><div class="button-row">${navButton('管理第三方绑定','connections','account')}${navButton('查看已授权应用','applications','account')}${navButton('查看登录会话','sessions','account')}</div></div>`;}
+function security(){return `${title('安全设置','每一种恢复和因素变更都有独立的校验与影响范围。')}<div class="card"><div class="row"><div><strong>登录密码</strong><small>修改或重置后，本用户全部本系统会话及令牌失效。</small></div>${navButton('预览恢复流程','forgot','auth')}</div><div class="row"><div><strong>验证器 TOTP</strong><small>${state.mfaEnrolled?'已配置':'未配置'} · 管理员强制启用，普通用户可选</small></div>${navButton('验证器设置','totp','account')}</div><div class="row"><div><strong>一次性恢复码</strong><small>每个仅可消费一次，重新生成后旧码失效。</small></div>${navButton('恢复码入口','recovery','account')}</div></div>${note('本原型不产生真实密码、TOTP 秘钥或恢复码。因素重置、管理员核验与部署应急的完整页面仍待评审。')}`;}
+function connections(){return `${title('账号绑定','显式绑定外部身份；邮箱相同不能代替原账号登录与重新认证。')}<div class="card">${['GitHub','Google'].map(provider=>`<div class="row"><div><strong>${provider}</strong><small>${state.bindings.includes(provider)?'已绑定 · 示例稳定外部标识':'未绑定'}</small></div>${provider==='GitHub'?button(state.bindings.includes(provider)?'解绑 GitHub':'绑定 GitHub（模拟）','SENSITIVE',{intent:state.bindings.includes(provider)?'unlink':'bind'}):'<span class="badge">路由展示</span>'}</div>`).join('')}</div>${note('解绑会让你的全部本系统会话、访问/刷新令牌、未兑换授权码失效。操作前须再认证并验证剩余登录方式实际可用。保留其他绑定及同意，不退出上游。')}`;}
+function applications(){return `${title('已授权应用','查看实际授权范围，随时结束应用对你的访问。')}${state.consent.length?`<div class="card"><div class="row"><div><strong>工作台演示应用</strong><small>由示例开发团队登记 · 最近访问：没有真实采集数据</small></div>${button('撤销应用授权','SENSITIVE',{intent:'revoke'})}</div><p class="muted">已同意：${state.consent.map(x=>`<span class="badge">${esc(x)}</span>`).join(' ')}</p><small>撤销针对你与该应用的全部授权，不删除对方账号或清除其缓存数据。</small></div>`:`<div class="empty"><h3>尚无已授权应用</h3><p class="muted">再次接入需重新同意；旧授权上下文不能复活已撤销权限。</p>${button('开始新的模拟授权','NEW_AUTH',{},true)}</div>`}`;}
+function sessions(){return `${title('登录会话','当前退出与全部设备退出具有不同影响。')}<div class="card"><div class="row"><div><strong>当前浏览器 · 模拟桌面设备</strong><small>本系统当前会话 · 不包含上游提供方的会话</small></div>${button('退出当前会话','LOGOUT')}</div>${state.sessionCount>1?'<div class="row"><div><strong>其他设备 · 模拟移动设备</strong><small>另一有效本系统会话</small></div><span class="badge">仍有效</span></div>':''}</div>${note('退出当前会话不会自动撤销所有令牌。全设备退出将撤销该用户全部本系统会话、AT/RT 及未兑换授权码，保留绑定和授权同意。')}<div class="button-row">${button('退出本系统所有设备','SENSITIVE',{intent:'logout-all'})}</div>`;}
+function apps(){return `${title('我的应用',`仅管理自己的应用。演示配额 ${state.apps.length} / ${state.quota}，管理员授予权限或由部署策略全员开放。`,`<div>${navButton('创建应用','create','developer')}</div>`)}<div class="card"><div class="table-wrap"><table><thead><tr><th>应用</th><th>客户端类型</th><th>归属</th><th>操作</th></tr></thead><tbody>${state.apps.map((app,i)=>`<tr><td><strong>${esc(app.name)}</strong><br><small>demo-client-${i+1}</small></td><td>${app.type==='public'?'公开客户端 · PKCE':'机密客户端'}</td><td>当前模拟用户</td><td>${i===0?navButton('凭据管理','credentials','developer'):'<span class="muted">应用详情路由预览</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;}
+function createApp(){return `${title('创建应用','选择正确的客户端类型；所有权、配额和回调校验由后端执行。')}<div class="card" style="max-width:620px"><div class="field"><span class="label">应用名称（固定示例）</span><div class="value">示例应用 ${state.apps.length+1}</div></div><div class="field"><label for="client-type">客户端类型</label><select id="client-type"><option value="confidential">机密客户端 · 后端可安全保管凭据</option><option value="public">公开客户端 · 无 secret，授权码 + PKCE</option></select></div><div class="field"><span class="label">精确回调地址（固定示例）</span><div class="value">https://workspace.example.invalid/callback</div></div><p class="muted">从显式目录选择权限，命名前缀不产生隐式继承。</p><div class="statline"><span class="badge">openid</span><span class="badge">profile</span><span class="badge">email</span></div><div class="button-row">${button('模拟创建应用','CREATE_FROM_FORM',{},true)}${navButton('取消','apps','developer')}</div></div>`;}
+function credentials(){return `${title('应用凭据','工作台演示应用 · 机密客户端')}<div class="card"><div class="field"><span class="label">Client ID（非秘密）</span><div class="value">demo-client-1</div></div><div class="row"><div><strong>${state.secrets===2?'旧 secret · 重叠期内':'当前 secret · 有效'}</strong><small>仅显示元数据 · ${state.secrets===2?'模拟24小时后失效':'没有在页面中保存可读原值'}</small></div><span class="badge">原值不可再次展示</span></div>${state.secrets===2?'<div class="row"><div><strong>新 secret · 有效</strong><small>本次轮转生成 · 当前用于新请求</small></div><span class="badge">原值不可再次展示</span></div>':''}<div class="button-row">${button('轮转 secret（模拟）','SENSITIVE',{intent:'rotate'},true)}${button('模拟重叠24小时结束','EXPIRE_SECRET')}</div></div>${note('最多两把有效 secret；例行轮转不撤销既有令牌。泄露应急需要停用应用、撤销全部用户令牌与授权码，完整应急流程不在本次演示内。')}`;}
+function adminPage(){
+ if(state.page==='providers')return `${title('上游登录配置','网页维护与部署配置来源明确分开；保存后的凭据只显示状态。')}<div class="card"><div class="row"><div><strong>GitHub · 网页维护</strong><small>已启用 · 回调校验通过（模拟） · secret 已配置，原值不可回读</small></div>${button('修改配置 / 替换假凭据','SENSITIVE',{intent:'provider-save'})}</div><div class="row"><div><strong>Google · 部署引用</strong><small>已启用 · 凭据引用由部署环境提供 · 网页只读</small></div><span class="badge">只读，部署方维护</span></div><div class="row"><div><strong>可信 OIDC · 新增入口</strong><small>仅接入受信任 issuer；具体字段和校验呈现待细化</small></div>${button('模拟新增可信提供方','SENSITIVE',{intent:'provider-save'})}</div></div>${note('修改先说明影响并完成管理员再认证。演示保存固定假配置，不录入真实 URL 或 secret；网页不可读取部署引用密钥。')}`;
+ if(state.page==='settings')return `${title('注册与部署策略','本地注册和第三方开户分别控制。最终建号时重新校验；不会因邮件故障自动切换策略。')}<div class="card"><label class="check"><input type="checkbox" data-admin-setting="localSignup" ${state.localSignup?'checked':''}><span>允许本地自助注册 <small>默认关闭；关闭时隐藏入口，直接访问仍给出说明</small></span></label><label class="check"><input type="checkbox" data-admin-setting="externalSignup" ${state.externalSignup?'checked':''}><span>允许第三方首次开户 <small>默认关闭；已有正常账号登录与主动绑定不受此开关阻断</small></span></label><label class="check"><input type="checkbox" data-admin-setting="devOpen" ${state.devOpen?'checked':''}><span>开发者权限向全员开放 <small>默认关闭；应用所有权与配额仍执行</small></span></label><div class="field"><label for="admin-mail">邮件部署策略</label><select id="admin-mail" data-admin-setting="mailPolicy"><option value="required" ${state.mailPolicy==='required'?'selected':''}>要求验证邮箱</option><option value="none" ${state.mailPolicy==='none'?'selected':''}>内网无邮件，可无邮箱</option></select></div></div><div class="card"><h3>品牌与语言 · 配置预览</h3><p>首发完整中文，预留英文。部署可自定义名称、Logo 与主题色；保留固定布局和关键安全文案。</p><small>原型展示默认浅色主题，不实现品牌上传、英文切换或持久化配置。</small></div>`;
+ if(state.page==='scopes')return `${title('显式权限目录','每一项权限单独登记；命名前缀不会隐式包含其他权限。')}<div class="card"><table><thead><tr><th>Scope</th><th>用户可理解的用途</th><th>规则</th></tr></thead><tbody><tr><td>openid</td><td>识别当前用户身份</td><td>OIDC 标准语义</td></tr><tr><td>profile</td><td>读取允许公开的基本资料</td><td>不自动包含 email</td></tr><tr><td>email</td><td>读取允许公开的邮箱声明</td><td>不自动包含 profile</td></tr></tbody></table></div>${note('应用只能请求获准的 scope，资源 API 仍执行归属与业务权限检查。此页为目录路由预览，不实现新增、删除或生效迁移。')}`;
+ if(state.page==='audit')return `${title('安全审计','原型事件只保留当前内存，不包含密码、验证码、令牌或 secret。')}<div class="card"><ol class="log">${state.events.map(x=>`<li>${esc(x)}</li>`).join('')||'<li>当前没有模拟事件。</li>'}</ol></div>${routesPreview('正式按用户、应用和时间筛选的分页交互待细化')}`;
+ if(state.page==='admin-apps')return `${title('应用管理','管理员运营视角，不能替代开发者的所有权限制。')}<div class="card"><div class="row"><div><strong>工作台演示应用</strong><small>所属：Demo User · 状态：启用</small></div><span class="badge">管理路由预览</span></div></div>${note('应用停用、泄露处置及恢复是影响范围较大的操作，本原型不模拟完整执行。')}`;
+ return `${title('用户管理','管理员必须完成本地 TOTP，才能查看管理内容。')}<div class="card"><div class="row"><div><strong>Example Member</strong><small>演示目标账号 · 启用 · ${state.targetDeveloper?'已授予':'尚未授予'}开发者权限</small></div>${button(state.targetDeveloper?'模拟撤回开发者权限':'模拟授予开发者权限','ADMIN_GRANT')}</div><div class="row"><div><strong>受控账号恢复</strong><small>管理员核验后只发起必要重置，不直接签发用户会话</small></div>${button('查看受控恢复说明','RECOVERY_INFO')}</div></div>${note('全部管理员失去访问时，由部署方执行专门应急流程。没有公开的登录绕过页面。')}${routesPreview('账号停用、恢复与核验步骤待细化')}`;
+}
+function pageBody(){if(state.area==='admin'&&!AuthModel.admin(state))return `${title('管理入口受限','切换到管理员入口不会改变账号身份或跳过验证。')}${note(state.actor==='admin'?'管理员需要完整登录并完成本地 TOTP；当前只允许必要的设置与验证流程。全部管理员失访须由部署方应急处理，没有公开绕过入口。':'当前账号不是已完成验证的管理员。请在原型控制台载入管理员样本体验。')}<div class="button-row">${navButton('返回登录','login','auth')}${state.actor==='admin'?navButton('前往必要的 TOTP 设置','totp','account'):''}</div>`;if(state.area==='developer'&&!AuthModel.developer(state))return `${title('需要开发者权限','仅有登录身份不会自动获得应用管理权限。')}${note('默认由管理员授予开发者权限。部署可以显式向全员开放；获权后仍受应用所有权及配额限制。')}${navButton('返回我的账号','overview','account')}`;if(state.area==='account'&&!AuthModel.known(state)&&!(state.page==='totp'&&state.phase==='pending'))return `${title('请先完成登录','账号页面需要完整登录，初步认证和入口切换不能代替准入校验。')}${navButton('前往登录','login','auth')}`;
+ if(state.area==='admin')return adminPage();
+ const pages={login,register:()=>registration(false),external:()=>registration(true),mfa,consent,overview,security,connections,applications,sessions,apps,create:createApp,credentials,
+ verify:()=>`<div class="card auth-card">${title('验证联系邮箱','这是模拟验证，不会发送邮件或接受真实验证码。')}${note('完成验证后，最终开户仍会重新检查注册开关。')}<div class="field"><span class="label">待验证地址</span><div class="value">new.user@example.invalid</div></div>${button('模拟单次邮箱验证通过','VERIFY_EMAIL',{},true)}</div>`,
+ forgot:()=>`<div class="card auth-card">${title('恢复账号访问',state.mailPolicy==='none'?'当前为内网无邮件部署。':'恢复请求使用统一响应，不暴露账号是否存在。')}${state.mailPolicy==='none'?note('此部署允许无邮箱账号，不提供邮件找回入口。联系管理员完成身份核验后，由受控的一次性重置流程恢复访问；不会直接生成登录会话。'):note('若满足条件，系统会发送单次、限时的重置说明。密码重置不移除 MFA，并使该用户全部本系统会话与令牌失效。')}${button(state.mailPolicy==='none'?'了解管理员核验流程':'模拟提交恢复请求','RECOVERY_SENT',{},true)}<div class="button-row">${navButton('返回登录','login','auth')}</div></div>`,
+ totp:()=>`<div class="card auth-card">${title('设置验证器','用模拟按钮完成登记及验证，不扫描或输入真实密钥。')}<div class="field"><span class="label">验证器配置</span><div class="value">[ 模拟占位 · 不包含 QR 码或 TOTP 秘钥 ]</div></div>${button('模拟登记并通过动态码验证','ENROLL',{},true)}${note('管理员完成本步骤前不可进入管理内容。正式的重置和移除需再认证，并说明全部会话与令牌失效影响。')}</div>`,
+ recovery:()=>`${title('一次性恢复码','初次展示、重新生成及原子消费的完整交互待评审。')}<div class="card"><p>恢复码仅生成时展示，每个只能使用一次。关闭后不能重新读取原码；重新生成使旧码失效。</p>${button('查看恢复码流程说明','VIEW_RECOVERY')}${note('本页不生成真实恢复码。可在「二次验证」场景点击模拟恢复码按钮体验登录结果。')}</div>`,
+ result:()=>`<div class="card auth-card">${title(state.result==='authorized'?'授权已完成':state.result==='denied'?'已拒绝本次授权':'授权结果预览',state.result==='authorized'?'现在可返回接入应用。此处不会实际跳转外部站点。':'拒绝或无效请求不会为本次操作签发访问令牌。')}${state.result==='authorized'?note('本次签发范围：'+esc(state.issuedScopes.join('、'))):''}<div class="button-row">${navButton('管理已授权应用','applications','account')}${button('开始新的模拟授权','NEW_AUTH')}</div></div>`,
+ integration:()=>`${title('接入指引','前后端独立工程，默认同域网关路径；可复用现有业务 JVM。')}<div class="card"><h3>默认：应用后端保管访问与刷新令牌</h3><p>浏览器使用应用会话，经应用后端访问业务 API。</p><h3>替代：浏览器直连 API</h3><p>后端保管刷新令牌，仅向浏览器提供访问令牌。</p><p class="muted">使用授权码 + PKCE；精确登记回调。公开客户端无 secret，浏览器持有 RT 不在首发承诺内。</p></div>${routesPreview('这里只显示配置方向，不输出真实 issuer 或凭据')}`};return (pages[state.page]||overview)();}
+function renderProduct(){ $('areas').innerHTML=Object.entries(areaNames).map(([key,label])=>`<button type="button" class="${state.area===key?'active':''}" data-area="${key}" aria-current="${state.area===key?'page':'false'}">${label}</button>`).join('');const menu=menus[state.area].filter(x=>!(state.area==='auth'&&x[0]==='register'&&!state.localSignup));$('sidebar').innerHTML=`<div class="caption">${areaNames[state.area]}</div>`+menu.map(([key,label])=>`<button type="button" data-action="NAV" data-page="${key}" data-area="${state.area}" class="${state.page===key?'active':''}">${label}</button>`).join('')+`<div class="foot">演示身份<br>${actorNames[state.actor]}<br>${phaseNames[state.phase]}</div>`;const route=menu.find(x=>x[0]===state.page)?.[2]||({verify:'/verify-email'}[state.page]||'/preview');$('content').innerHTML=`<div class="crumb">${areaNames[state.area]} / <code>${route}</code> · 模拟页面</div><div class="status" role="status">${esc(state.notice)}${state.service==='down'?`<div class="button-row">${button('模拟恢复连接，仅重试读取','RETRY')}</div>`:''}</div>${pageBody()}`;}
+function renderDialog(){
+ const modal=$('modal');
+ if(!state.dialog){if(modal.open)modal.close();return;}
+ if(!modal.open)modalReturn=document.activeElement;
+ let heading='',body='',actions='';
+ if(state.dialog==='confirm'){
+  const copy={revoke:['撤销此应用授权？','将清除你对工作台演示应用的同意，撤销全部相关 AT/RT 和未兑换授权码，并阻止旧上下文恢复。你的本系统登录保留；对方账号及会话不被直接删除。'],unlink:['解绑 GitHub 并退出所有设备？','GitHub 绑定将移除。你的全部本系统会话、访问/刷新令牌及未兑换授权码失效，包括当前会话。保留其他绑定、账号和授权同意，不退出上游。'],'logout-all':['退出本系统所有设备？','包括当前设备的所有本系统会话、访问/刷新令牌及未兑换授权码将失效。保留账号、绑定和授权同意，不退出上游或其他系统会话。'],rotate:['轮转应用 secret？','将生成一把只展示一次的假密钥。旧值重叠24小时后失效，最多两把有效。例行轮转不撤销既有令牌。'],bind:['确认绑定 GitHub？','模拟把已验证的外部稳定身份绑定到当前账号。邮箱相同不会触发与另一账号的自动合并。'],'provider-save':['保存上游配置与替换凭据？','将修改网页维护的提供方配置，或新增受信任的 OIDC 提供方。这里只保存固定演示内容；secret 不可回读，部署引用配置不受修改。']}[state.intent];
+  heading=copy?.[0]||'确认操作';body=`<p>${copy?.[1]||''}</p>`;
+  const requiresReauth=['unlink','rotate','bind','provider-save'].includes(state.intent);
+  if(requiresReauth)body+=`<div class="notice"><strong>必要的重新认证</strong><br>${state.reauth?'已模拟完成当前账号要求的验证。':'请先模拟完成密码及所需二次验证；不输入真实凭据。'}${!state.reauth?`<div class="button-row">${button('模拟完成必要再认证','REAUTH',{},true)}</div>`:''}</div>`;
+  if(state.intent==='unlink')body+=`<div class="notice"><strong>保留登录方式验证</strong><br>${state.remainingVerified?'已模拟实际验证密码 / 其他绑定仍可使用。':'必须实际验证至少一种保留方式可用，不仅检查绑定数量。'}${state.reauth&&!state.remainingVerified?`<div class="button-row">${button('模拟验证保留方式可用','VERIFY_REMAINING')}</div>`:''}</div>`;
+  const blocked=(requiresReauth&&!state.reauth)||(state.intent==='unlink'&&!state.remainingVerified);
+  actions=button('取消','CANCEL')+button('确认执行模拟操作','CONFIRM',{},true,blocked);
+ }
+ if(state.dialog==='secret'){heading='仅展示一次的模拟 secret';body='<p>下方明确是假密钥，不可用于任何系统。关闭后页面只显示元数据。</p><code class="secret-demo">DEMO_ONLY_NOT_A_REAL_SECRET_'+state.secretGeneration+'</code><small>无需复制或保存，这只是展示状态的演示。</small>';actions=button('我已了解，关闭一次性展示','CLOSE_SECRET',{},true);}
+ modal.innerHTML=`<h2 id="modal-title">${heading}</h2>${body}<div class="actions">${actions}</div>`;
+ if(!modal.open)modal.showModal();
+ modal.querySelector('button:not(:disabled)')?.focus();
+}
+function render(){renderState();renderGuide();renderProduct();renderDialog();}
+document.addEventListener('click',event=>{const el=event.target.closest('button');if(!el||el.disabled)return;if(el.id==='reset'){scenarioIndex=0;stepIndex=0;dispatch({type:'RESET'});return;}if(el.dataset.scene!==undefined||el.dataset.restart){if(el.dataset.scene!==undefined)scenarioIndex=Number(el.dataset.scene);stepIndex=0;state=scenarios[scenarioIndex].setup();render();return;}if(el.dataset.step!==undefined){const index=Number(el.dataset.step);if(index===stepIndex)dispatch(scenarios[scenarioIndex].steps[index][1]);return;}if(el.dataset.area&&!el.dataset.action){const area=el.dataset.area;dispatch({type:'NAV',area,page:menus[area][0][0]});return;}const type=el.dataset.action;if(!type)return;if(type==='LOAD_AUTH'){dispatch({type:'FIXTURE',actor:state.actor,area:state.actor==='developer'?'developer':'account',page:state.actor==='developer'?'apps':'overview'});return;}if(type==='LOAD_ADMIN_PENDING'){dispatch({type:'FIXTURE',actor:'admin',phase:'pending',mfaEnrolled:false,area:'admin',page:'users'});return;}if(type==='CREATE_FROM_FORM'){dispatch({type:'CREATE_APP',clientType:$('client-type').value});return;}dispatch({type,page:el.dataset.page,area:el.dataset.area,intent:el.dataset.intent,provider:el.dataset.provider});});
+document.addEventListener('change',event=>{const el=event.target;if(el.dataset.policy){dispatch({type:'POLICY',key:el.dataset.policy,value:el.checked});return;}if(el.dataset.scope){dispatch({type:'SCOPE',scope:el.dataset.scope,value:el.checked});return;}if(el.dataset.adminSetting){const key=el.dataset.adminSetting;dispatch({type:'ADMIN_SETTING',key,value:el.type==='checkbox'?el.checked:el.value});return;}if(el.id==='remember'){dispatch({type:'REMEMBER',value:el.checked});return;}const keys={'actor-select':'actor','external-select':'externalMode','mail-select':'mailPolicy'};if(el.id==='actor-select'){const actor=el.value;state=AuthModel.initial();state.actor=actor;state.notice='已切换模拟账号样本并清除登录；入口切换本身不授予权限。';stepIndex=0;render();return;}if(keys[el.id])dispatch({type:'POLICY',key:keys[el.id],value:el.value});});
+$('modal').addEventListener('cancel',event=>{event.preventDefault();dispatch({type:state.dialog==='secret'?'CLOSE_SECRET':'CANCEL'});});
+$('modal').addEventListener('close',()=>{if(modalReturn?.isConnected)modalReturn.focus();else $('content').querySelector('button')?.focus();});
+document.addEventListener('keydown',event=>{if(event.target.getAttribute('role')==='tab'&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();let next=scenarioIndex;if(event.key==='ArrowRight')next=(next+1)%scenarios.length;if(event.key==='ArrowLeft')next=(next-1+scenarios.length)%scenarios.length;if(event.key==='Home')next=0;if(event.key==='End')next=scenarios.length-1;scenarioIndex=next;stepIndex=0;state=scenarios[next].setup();render();$('scenario-tab-'+next).focus();}});
+render();
+</script>
+<script>
+/* 交互原型使用固定的演示输入，所有账号状态只存在当前页面内存中。 */
+window.reviewAccount = (() => {
+  'use strict';
+
+  const loginPassword = 'Demo-only-01';
+  const resetPassword = 'Demo-only-02';
+  const totpCode = '240681';
+  const samplePin = 'DEMO-RESET';
+  const identity = {
+    member: 'demo.user@example.invalid', developer: 'demo.dev@example.invalid',
+    admin: 'demo.admin@example.invalid'
+  };
+  let profiles = new Map();
+  let lastRoute = '';
+  let transient = {};
+  let resetRequest = null;
+  let nextRequest = 1;
+
+  function profile(actor = state.actor) {
+    if (!profiles.has(actor)) profiles.set(actor, {
+      password: loginPassword, generation: 0, codes: new Set(['DEMO-R0-A']), deletePending: false
+    });
+    return profiles.get(actor);
+  }
+
+  function reset() {
+    profiles = new Map();
+    resetRequest = null;
+    nextRequest = 1;
+    lastRoute = '';
+    transient = {};
+  }
+
+  function observe(s) {
+    const route = [s.actor, s.area, s.page].join('/');
+    if (lastRoute !== route) {
+      transient = {};
+      lastRoute = route;
+    }
+  }
+
+  const action = (key, label, primary = false) =>
+    `<button type="button" data-account-action="${key}"${primary ? ' class="primary"' : ''}>${esc(label)}</button>`;
+  const submit = label => `<button type="submit" class="primary">${esc(label)}</button>`;
+  const field = (name, label, value = '', type = 'text', hint = '') =>
+    `<div class="field"><label for="account-${name}">${esc(label)}</label>
+       <input id="account-${name}" name="${name}" type="${type}" value="${esc(value)}"
+        autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"
+        ${hint ? `aria-describedby="hint-${name}"` : ''} required>
+       ${hint ? `<small id="hint-${name}">${esc(hint)}</small>` : ''}</div>`;
+  const form = (name, content) =>
+    `<form method="dialog" autocomplete="off" data-account-form="${name}">${content}
+       <div role="alert" class="account-error" data-account-error></div></form>`;
+  const card = (heading, description, content) =>
+    `<div class="card auth-card">${title(heading, description)}${content}</div>`;
+  const row = (name, detail, control) =>
+    `<div class="row"><div><strong>${esc(name)}</strong><small>${esc(detail)}</small></div>${control}</div>`;
+  const sampleId = () => identity[state.actor] || identity.member;
+
+  function showNotice(message) {
+    state.notice = message;
+    render();
+  }
+
+  function go(pageName, area, message = '') {
+    if (message) state.notice = message;
+    dispatch({type: 'NAV', area, page: pageName});
+  }
+
+  function invalidateAccess(message) {
+    Object.assign(state, {
+      phase: 'anonymous', sessionCount: 0, accessCount: 0, refreshCount: 0, codeCount: 0,
+      authRequest: false, reauth: false, intent: null, dialog: null, secretVisible: false
+    });
+    go('login', 'auth', message);
+  }
+
+  function loginPage() {
+    const remember = state.actor === 'admin' ? '' :
+      `<label class="check"><input type="checkbox" name="remember" ${state.remember ? 'checked' : ''}>保持登录</label>`;
+    return card('登录你的账号', '使用本系统账号，或选择已绑定的外部账号。',
+      form('login', field('login', '账号', sampleId()) +
+        field('password', '密码', profile().password, 'password', '字段已填入演示凭据，请勿填写真实账号或密码。') +
+        remember + submit('登录')) +
+      `<div class="divider">其他登录方式</div><div class="stack">
+       ${['GitHub', 'Google', '系统 A'].map(provider => button('使用 ' + provider + ' 登录', 'UPSTREAM', {provider})).join('')}</div>
+       <div class="button-row">${button('忘记密码', 'FORGOT')}${state.localSignup ? navButton('注册账号', 'register', 'auth') : ''}</div>`);
+  }
+
+  function registrationPage(external) {
+    const enabled = external ? state.externalSignup : state.localSignup;
+    const label = external ? '在本系统创建账号' : '注册账号';
+    const back = navButton('返回登录', 'login', 'auth');
+    if (!enabled) return card(label, '当前部署已关闭此类开户。',
+      note('如已有账号，请使用已绑定的登录方式；如需开户，请联系部署管理员。') + back);
+    if (external && !state.externalPending) return card(label, '先使用外部账号登录，再确认开户。', back);
+    const upstream = external ? note(`已确认来自 ${esc(state.provider)} 的演示身份。创建后，账号与权限由本系统独立管理。`) : '';
+    const fields = (external ? '' : field('name', '用户名', 'demo.new') + field('pass', '设置演示密码', loginPassword, 'password')) +
+      (state.mailPolicy === 'required' ? field('email', '联系邮箱', 'demo.new@example.invalid', 'email', '本页只接受预填的演示邮箱。') : '');
+    return card(label, state.mailPolicy === 'none' ? '此部署允许无邮箱账号。' : '联系邮箱须完成验证。',
+      upstream + form('signup', fields + submit(external ? '确认创建独立账号' : '创建账号')) +
+      `<div class="button-row">${external && state.mailPolicy === 'required' && !state.emailVerified ?
+        button('体验可信上游已验证邮箱', 'TRUST_EMAIL') : ''}${back}</div>`);
+  }
+
+  function verifyPage() {
+    return card('验证联系邮箱', '打开演示邮箱中收到的验证消息，完成本地开户。',
+      form('verify', field('code', '邮箱验证码', '', 'text', '本次演示使用 MAIL-DEMO。') +
+        submit('验证邮箱')) + action('resend', '重新发送验证说明'));
+  }
+
+  function mfaPage() {
+    if (state.phase !== 'pending' || !state.mfaEnrolled) return card('二次验证', '当前没有待验证的登录请求。', navButton('返回登录', 'login', 'auth'));
+    const recoveryMode = Boolean(transient.useBackup);
+    const hint = recoveryMode ? (profile().generation === 0 ? '初始样本可用 DEMO-R0-A 验证一次。' : '使用你在生成时看到并保存的演示恢复码。') :
+      '本次演示动态码为 ' + totpCode + '。';
+    return card('验证你的身份', recoveryMode ? '输入一枚尚未使用的恢复码。' : '输入验证器显示的六位动态码。',
+      form('mfa', field('mfa', recoveryMode ? '一次性恢复码' : '验证器动态码', '', 'text', hint) + submit('继续')) +
+      `<div class="button-row">${action('change-factor', recoveryMode ? '使用验证器' : '使用恢复码')}
+         ${action('factor-help', '无法使用这两种方式')}</div>` +
+      (transient.factorHelp ? note('联系管理员核验身份并发起受控 MFA 重置。密码找回会保留当前验证器要求。') : ''));
+  }
+
+  function totpPage() {
+    if (!AuthModel.known(state) && state.phase !== 'pending') return null;
+    if (state.mfaEnrolled && !transient.replace) return card('验证器设置', '你的账号已启用二次验证。',
+      row('验证器动态码', '当前验证器正在使用', action('start-replace', '更换验证器')) +
+      row('一次性恢复码', '每枚仅限使用一次', navButton('管理恢复码', 'recovery', 'account')));
+    const pending = state.mfaEnrolled;
+    return card(pending ? '更换验证器' : '启用验证器', '使用演示设置标识登记设备，再输入动态码确认。',
+      note('设置标识：DEMO-DEVICE。此标识只供体验，无法配置真实验证器。') +
+      (pending ? note('更换将使旧恢复码、全部本地会话、令牌和未兑换授权码失效。新验证器确认前，原验证器继续可用。') : '') +
+      form('enroll', (pending ? field('old-factor', '验证当前身份', '', 'text', '输入现有验证器的演示码 ' + totpCode + '。') : '') +
+        field('new-factor', '新验证器动态码', '', 'text', '新设备演示码为 760231。') +
+        submit(pending ? '确认更换并重新登录' : '验证并启用')));
+  }
+
+  function recoveryPage() {
+    if (!AuthModel.known(state)) return null;
+    if (!state.mfaEnrolled) return card('一次性恢复码', '先设置验证器，再生成恢复码。', navButton('设置验证器', 'totp', 'account'));
+    if (transient.visibleCodes) return card('保存一次性恢复码', '每枚可代替一次动态码。关闭此页后，无法再次显示这一组。',
+      `<ul class="secret-demo">${transient.visibleCodes.map(code => `<li><code>${esc(code)}</code></li>`).join('')}</ul>` +
+      action('hide-codes', '已保存，关闭展示', true));
+    if (transient.confirmCodes) return card('生成新的恢复码', '原恢复码将在生成时全部失效。',
+      form('generate', field('factor', '验证器动态码', '', 'text', '本次演示使用 ' + totpCode + '。') + submit('验证并生成')) +
+      action('cancel-codes', '取消'));
+    return card('一次性恢复码', '验证器不可用时，可以使用一枚未消费的恢复码登录。',
+      row('可用数量', profile().codes.size + ' 枚。旧码只显示数量。', action('start-codes', '生成新的一组')) +
+      navButton('返回安全设置', 'security', 'account'));
+  }
+
+  function forgotPage() {
+    const offline = state.mailPolicy === 'none';
+    const back = navButton('返回登录', 'login', 'auth');
+    if (transient.requested) {
+      const actions = offline ? navButton('我已收到重置凭据', 'reset', 'auth') : action('mail-link', '打开演示邮箱中的重置链接', true);
+      return card(offline ? '已提交恢复申请' : '请查看恢复说明', offline ?
+        '请按部署方公布的方式联系管理员并核验身份。管理员核验通过后，将通过受控渠道交付一次性凭据。' :
+        '若账号符合条件，你将收到一次性重置说明。演示不会发送邮件。',
+        `<div class="button-row">${actions}${back}</div>`);
+    }
+    return card('找回密码', offline ? '当前为无邮件部署。提交申请后由管理员核验你的身份。' : '输入账号，我们将提供恢复说明。',
+      form('forgot', field('login', '账号', sampleId(), 'text', '请使用当前演示账号。') +
+        submit(offline ? '提交恢复申请' : '发送恢复说明')) +
+      `<div class="button-row">${offline ? navButton('我已收到重置凭据', 'reset', 'auth') : ''}${back}</div>`);
+  }
+
+  function resetPage() {
+    const direct = resetRequest && resetRequest.receiver === state.actor && resetRequest.delivered && !resetRequest.used && !resetRequest.expired;
+    return card('重置密码', '重置成功后，须使用新密码和既有二次验证重新登录。',
+      form('reset', field('pin', '一次性重置凭据', direct ? samplePin + '-' + resetRequest.number : '', 'text',
+        direct ? '已从本次演示交付中带入。' : '请输入受控渠道交付给你的演示凭据。') +
+        field('new-password', '新密码', '', 'password', '仅使用演示值 ' + resetPassword + '。') +
+        field('confirm-password', '确认新密码', '', 'password') + submit('设置新密码')) +
+      `<div class="button-row">${button('重新申请恢复', 'FORGOT')}${navButton('返回登录', 'login', 'auth')}
+      ${direct ? action('expire-reset', '体验凭据过期') : ''}</div>`);
+  }
+
+  function adminRecovery() {
+    if (!AuthModel.admin(state)) return null;
+    if (!resetRequest || resetRequest.kind !== 'admin' || resetRequest.used) return card('核验账号恢复申请',
+      '此处仅处理受控恢复。由管理员在独立渠道核实申请人的身份。', action('sample-request', '载入待处理演示申请') + navButton('返回用户管理', 'users', 'admin'));
+    const description = resetRequest.approved ? '核验完成，待交付一次性重置凭据。' : '尚未核验。核验前不会签发重置凭据。';
+    return card('核验账号恢复申请', description, row('申请账号', identity[resetRequest.receiver], '') +
+      (resetRequest.approved ? action('handoff', '切换至申请人体验受控交付', true) :
+        form('approve', '<label class="check"><input name="operator-check" type="checkbox" required>已通过独立渠道核对申请人身份（演示）</label>' +
+          field('factor', '管理员验证器动态码', '', 'text', '请使用演示码 ' + totpCode + '。') + submit('核验并签发一次性重置凭据'))) +
+      navButton('返回用户管理', 'users', 'admin'));
+  }
+
+  function securityPage() {
+    return title('安全设置', '管理密码、验证器、恢复方式和账号状态。') + '<div class="card">' +
+      row('登录密码', '修改或重置后须重新登录所有设备。', navButton('管理密码', 'change-password', 'account')) +
+      row('验证器', state.mfaEnrolled ? '已启用' : '尚未启用', navButton('验证器设置', 'totp', 'account')) +
+      row('一次性恢复码', '可生成新码并使旧码失效。', navButton('管理恢复码', 'recovery', 'account')) +
+      row('账号删除', profile().deletePending ? '申请已提交，等待管理员处理。' : '提交后由管理员核验、停用并处置关联应用。', navButton('查看删除申请', 'delete-request', 'account')) + '</div>';
+  }
+
+  function changePasswordPage() {
+    if (!state.passwordUsable) return card('管理密码', '此账号使用外部身份登录，未设本地密码。', navButton('返回安全设置', 'security', 'account'));
+    return card('修改登录密码', '保存后，所有设备上的本地会话及凭据将失效。',
+      form('change-password', field('password', '当前密码', '', 'password', '当前演示值为 ' + profile().password + '。') +
+        field('new-password', '新密码', '', 'password', '请使用演示值 ' + (profile().password === resetPassword ? loginPassword : resetPassword) + '。') +
+        field('confirm-password', '确认新密码', '', 'password') +
+        (state.mfaEnrolled ? field('factor', '验证器动态码', '', 'text', '演示值为 ' + totpCode + '。') : '') + submit('保存并重新登录')) +
+      navButton('取消', 'security', 'account'));
+  }
+
+  function deletePage() {
+    if (profile().deletePending) return card('账号删除申请', '已提交，等待管理员处理。',
+      note('申请阶段可以继续使用账号。管理员处理时先停用、撤销访问，并安排所拥有应用的处置。') + navButton('返回安全设置', 'security', 'account'));
+    return card('申请删除账号', '管理员将在收到申请后核验。提交申请不会立即删除账号。',
+      form('delete-request', '<label class="check"><input type="checkbox" name="ack" required>我了解将由管理员处理账号和关联应用。</label>' +
+        submit('提交删除申请')) + navButton('取消', 'security', 'account'));
+  }
+
+  function page(s) {
+    observe(s);
+    if (s.area === 'admin' && s.page === 'account-recovery') return adminRecovery();
+    if (s.area === 'auth') {
+      const views = {login: loginPage, register: () => registrationPage(false), external: () => registrationPage(true),
+        verify: verifyPage, mfa: mfaPage, forgot: forgotPage, reset: resetPage};
+      return views[s.page]?.() ?? null;
+    }
+    if (s.area !== 'account') return null;
+    if (s.page === 'totp') return totpPage();
+    if (!AuthModel.known(s)) return null;
+    const views = {security: securityPage, recovery: recoveryPage, 'change-password': changePasswordPage, 'delete-request': deletePage};
+    return views[s.page]?.() ?? null;
+  }
+
+  function report(formElement, name, message) {
+    const target = formElement.elements.namedItem(name);
+    target?.setAttribute('aria-invalid', 'true');
+    formElement.querySelector('[data-account-error]').textContent = message;
+    target?.focus();
+  }
+
+  function generateCodes() {
+    const owner = profile();
+    owner.generation++;
+    const group = ['A', 'B', 'C'].map(suffix => 'DEMO-R' + owner.generation + '-' + suffix);
+    owner.codes = new Set(group);
+    return group;
+  }
+
+  function newRequest(receiver, kind) {
+    resetRequest = {receiver, kind, number: nextRequest++, approved: false, delivered: false, used: false, expired: false};
+  }
+
+  function handleForm(el) {
+    const inputs = new FormData(el);
+    const value = name => String(inputs.get(name) ?? '').trim();
+    const fail = (name, msg) => report(el, name, msg);
+    if (state.service !== 'up') return fail('', '连接暂不可用，请恢复连接后重新操作。');
+    switch (el.dataset.accountForm) {
+      case 'login':
+        if (value('login') !== sampleId() || value('password') !== profile().password) return fail('login', '账号或密码不匹配，请使用预填的演示账号与密码。');
+        state.remember = state.actor !== 'admin' && inputs.has('remember');
+        return dispatch({type:'LOGIN'});
+      case 'signup': {
+        const external = state.page === 'external';
+        if (!external && (value('name') !== 'demo.new' || value('pass') !== loginPassword)) return fail('name', '请使用预填的演示用户名和密码。');
+        if (state.mailPolicy === 'required' && value('email') !== 'demo.new@example.invalid') return fail('email', '请使用预填的演示邮箱。');
+        return dispatch({type:external ? 'EXTERNAL_CREATE' : 'LOCAL_CREATE'});
+      }
+      case 'verify':
+        if (value('code') !== 'MAIL-DEMO' || !state.draft) return fail('code', '验证码或开户上下文已失效，请重新发起注册。');
+        return dispatch({type:'VERIFY_EMAIL'});
+      case 'mfa':
+        if (state.phase !== 'pending' || !state.mfaEnrolled) return fail('mfa', '本次登录已失效，请返回登录。');
+        if (transient.useBackup) {
+          if (!profile().codes.delete(value('mfa').toUpperCase())) return fail('mfa', '恢复码无效或已经使用，请换一枚未使用的恢复码。');
+        } else if (value('mfa') !== totpCode) return fail('mfa', '动态码未通过，请检查演示值后重试。');
+        return dispatch({type:'MFA'});
+      case 'enroll': {
+        if (state.phase !== 'pending' && !AuthModel.known(state)) return;
+        const replace = state.mfaEnrolled;
+        if (replace && value('old-factor') !== totpCode) return fail('old-factor', '请先验证当前身份。');
+        if (value('new-factor') !== '760231') return fail('new-factor', '新设备动态码有误。原有设置仍然有效。');
+        if (replace) {
+          profile().codes.clear();
+          return invalidateAccess('验证器已更换，旧恢复码与全部本地会话、令牌及授权码已失效。请重新登录。');
+        }
+        profile().codes.clear();
+        dispatch({type:'ENROLL'});
+        const resume = {area: state.area, page: state.page};
+        go('recovery','account');
+        transient.resume = resume;
+        transient.visibleCodes = generateCodes();
+        return render();
+      }
+      case 'generate':
+        if (!AuthModel.known(state) || !state.mfaEnrolled) return;
+        if (value('factor') !== totpCode) return fail('factor', '动态码未通过，原恢复码仍然有效。');
+        transient.confirmCodes = false;
+        transient.visibleCodes = generateCodes();
+        return showNotice('新恢复码已生成，旧组全部失效。');
+      case 'forgot':
+        transient.requestNumber = null;
+        if (value('login') === sampleId()) {
+          newRequest(state.actor, state.mailPolicy === 'none' ? 'admin' : 'mail');
+          transient.requestNumber = resetRequest.number;
+        }
+        transient.requested = true;
+        return dispatch({type:'RECOVERY_SENT'});
+      case 'approve':
+        if (!AuthModel.admin(state) || !resetRequest || resetRequest.kind !== 'admin' || resetRequest.used) return;
+        if (!inputs.has('operator-check') || value('factor') !== totpCode) return fail('factor', '请完成身份核验并输入管理员演示动态码。');
+        resetRequest.approved = true;
+        return showNotice('已核验申请人并签发一次性重置凭据。申请人仍须设置新密码并重新登录。');
+      case 'reset':
+        if (!resetRequest || resetRequest.receiver !== state.actor || resetRequest.used || resetRequest.expired || !resetRequest.delivered ||
+            value('pin') !== samplePin + '-' + resetRequest.number) return fail('pin', '凭据无效、尚未交付、已过期或已被使用。请核对或重新申请。');
+        if (value('new-password') !== resetPassword) return fail('new-password', '请输入提示中的演示新密码。');
+        if (value('confirm-password') !== value('new-password')) return fail('confirm-password', '两次输入的密码不一致。');
+        resetRequest.used = true;
+        profile().password = resetPassword;
+        state.passwordUsable = true;
+        return invalidateAccess('密码已重置。全部本地会话、令牌和未兑换授权码已失效，二次验证要求保留。');
+      case 'change-password': {
+        if (!AuthModel.known(state) || !state.passwordUsable) return;
+        const next = profile().password === resetPassword ? loginPassword : resetPassword;
+        if (value('password') !== profile().password) return fail('password', '当前密码未通过验证。');
+        if (value('new-password') !== next) return fail('new-password', '请输入提示中的演示新密码。');
+        if (value('confirm-password') !== next) return fail('confirm-password', '两次输入的密码不一致。');
+        if (state.mfaEnrolled && value('factor') !== totpCode) return fail('factor', '验证器动态码不匹配。');
+        profile().password = next;
+        if (resetRequest?.receiver === state.actor) resetRequest.used = true;
+        return invalidateAccess('密码已修改。请在此设备和其他设备上使用新密码重新登录。');
+      }
+      case 'delete-request':
+        if (!AuthModel.known(state) || !inputs.has('ack')) return;
+        profile().deletePending = true;
+        return showNotice('已提交账号删除申请，等待管理员处理。');
+    }
+  }
+
+  function handleClick(key) {
+    if (state.service !== 'up') return showNotice('服务暂不可用。请在恢复连接后重新发起操作。');
+    switch (key) {
+      case 'change-factor': transient.useBackup = !transient.useBackup; break;
+      case 'factor-help': transient.factorHelp = true; break;
+      case 'start-replace': transient.replace = true; break;
+      case 'start-codes': transient.confirmCodes = true; break;
+      case 'cancel-codes': transient.confirmCodes = false; break;
+      case 'hide-codes': {
+        const resume = transient.resume;
+        delete transient.visibleCodes;
+        delete transient.resume;
+        if (resume) return go(resume.page, resume.area);
+        return showNotice('已关闭一次性展示。此页只保留可用数量。');
+      }
+      case 'resend':
+        return showNotice(state.draft ? '已模拟重发验证说明。请使用页面中的演示码。' : '本次开户上下文已失效，请重新发起注册。');
+      case 'mail-link':
+        if (state.mailPolicy !== 'required' || resetRequest?.kind !== 'mail' ||
+            resetRequest.receiver !== state.actor || resetRequest.number !== transient.requestNumber ||
+            resetRequest.used || resetRequest.expired) return showNotice('演示邮箱没有可用的重置说明。');
+        resetRequest.delivered = true;
+        return go('reset', 'auth');
+      case 'expire-reset':
+        if (resetRequest?.receiver !== state.actor || !resetRequest.delivered) return;
+        resetRequest.expired = true;
+        return showNotice('一次性重置凭据已过期。请重新申请恢复。');
+      case 'sample-request':
+        if (!AuthModel.admin(state)) return;
+        newRequest('member', 'admin');
+        return showNotice('已载入普通用户的待核验演示申请。');
+      case 'handoff':
+        if (!AuthModel.admin(state) || resetRequest?.kind !== 'admin' || !resetRequest.approved || resetRequest.used) return;
+        resetRequest.delivered = true;
+        state = {...AuthModel.initial(), actor: resetRequest.receiver, mailPolicy: 'none', authRequest: false};
+        return go('reset', 'auth', '当前为收到一次性凭据的演示申请人，尚未登录。');
+    }
+    render();
+  }
+
+  document.addEventListener('submit', event => {
+    const el = event.target.closest('form[data-account-form]');
+    if (!el) return;
+    event.preventDefault();
+    handleForm(el);
+  });
+  document.addEventListener('click', event => {
+    const el = event.target.closest('[data-account-action]');
+    if (el && !el.disabled) handleClick(el.dataset.accountAction);
+  });
+  return {page, observe, reset};
+})();
+
+</script>
+<script>
+/* Interactive administration fixtures for the offline design review. */
+window.reviewAdmin = (() => {
+  const audiences = ['workspace-api', 'reports-api'];
+  const palette = { '#126458': '青绿', '#2259AA': '深蓝', '#713D84': '梅紫' };
+  const marks = { 'J': 'J 字标', '◆': '菱形', '●': '圆形', '▲': '三角形' };
+  const baseBrand = { name: 'JAuth Hub', mark: 'J', color: '#126458' };
+  const initialProvider = { name: 'GitHub', kind: 'GitHub', issuer: 'https://github.com', enabled: true, version: 1 };
+  const oidcIssuers = [
+    ['https://id.example.invalid', '公开演示身份提供方'],
+    ['https://sso.corp.example.invalid', '企业 A · 部署方已放行，企业 CA 已配置'],
+    ['https://unknown.corp.example.invalid', '企业 B · 内网地址未获部署方放行']
+  ];
+
+  function model(s) {
+    if (!s.reviewOperations) {
+      s.reviewOperations = {
+        selected: 0, brand: { ...baseBrand }, providers: [{ ...initialProvider }], providerEditor: null,
+        pending: null, shown: null, auditType: '', keyword: '', day: '', reportScopeEnabled: true,
+        target: { name: '林小满', status: '正常', ownsApp: true, requested: true },
+        rows: [
+          { time: '2026-11-30 09:12', kind: '应用', who: '演示开发者', what: '登记工作台演示应用' },
+          { time: '2026-11-29 14:07', kind: '配置', who: '部署管理员', what: '加载 Google 部署配置' },
+          { time: '2026-11-28 16:35', kind: '账号', who: '林小满', what: '提交账号删除申请' }
+        ]
+      };
+    }
+    return s.reviewOperations;
+  }
+
+  const control = (label, action, value = '', primary = false, disabled = false) =>
+    `<button type="button" data-admin-review="${esc(action)}" data-ref="${esc(value)}"${primary ? ' class="primary"' : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  const field = (label, id, contents) => `<div class="field"><label for="${id}">${esc(label)}</label>${contents}</div>`;
+  const textInput = (id, value, max = 80) => `<input type="text" id="${id}" maxlength="${max}" value="${esc(value)}" autocomplete="off">`;
+  const select = (id, items, selected) => `<select id="${id}">${items.map(([v, label]) =>
+    `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+  const val = id => document.getElementById(id)?.value.trim() || '';
+  const checkbox = id => Boolean(document.getElementById(id)?.checked);
+  const cardRow = (name, description, aside = '') => `<div class="row"><div><strong>${esc(name)}</strong><small>${esc(description)}</small></div><div>${aside}</div></div>`;
+  const badge = name => `<span class="badge">${esc(name)}</span>`;
+  const clientId = index => 'demo-client-' + (Number(index) + 1);
+  const record = (s, kind, what) => {
+    const d = model(s);
+    d.rows.unshift({ time: '2026-12-01 ' + new Date().toTimeString().slice(0, 5), kind,
+      who: s.area === 'admin' ? '部署管理员' : '演示开发者', what });
+    s.notice = what;
+  };
+
+  function appAt(s, index) {
+    const app = s.apps[index];
+    if (app && !app.review) {
+      app.review = { redirect: 'https://workspace.example.invalid/callback', aud: audiences[0],
+        scopes: ['openid', 'profile'], stage: 'active', generation: 1, count: app.type === 'public' ? 0 : 1 };
+    }
+    if (index === 0 && app?.type === 'confidential' && app.review.stage === 'active') {
+      app.review.count = s.secrets;
+      app.review.generation = s.secretGeneration;
+    }
+    return app;
+  }
+
+  function clearFormError(message) {
+    const el = document.getElementById('admin-form-feedback');
+    if (el) { el.textContent = message; el.focus(); }
+  }
+  const feedback = '<p id="admin-form-feedback" class="muted" role="alert" tabindex="-1"></p>';
+  const cardActions = html => `<div class="button-row">${html}</div>`;
+  function developerApps(s) {
+    return title('我的应用', `可创建 ${s.quota} 个应用，已使用 ${s.apps.length} 个。`, navButton('创建应用', 'create', 'developer'))
+      + '<div class="card">' + (s.apps.map((entry, i) => {
+        const a = appAt(s, i);
+        return cardRow(entry.name, `${clientId(i)} · ${a.type === 'public' ? '公开客户端' : '机密客户端'} · ${a.review.aud}`,
+          control('查看详情', 'detail', i) + ' ' + control('凭据', 'credentials', i));
+      }).join('') || '<p>还没有登记应用。</p>') + '</div>';
+  }
+
+  function appForm(s, editing) {
+    const d = model(s), a = editing && appAt(s, d.selected);
+    if (editing && !a) return developerApps(s);
+    const r = a?.review;
+    return title(editing ? '应用详情' : '创建应用', editing ? `${clientId(d.selected)} · 当前账号拥有的应用` : '登记业务系统回调地址、目标 API 和接入权限。')
+      + `<div class="card">${field('应用名称', 'ar-name', textInput('ar-name', a?.name || '', 48))}
+        ${editing ? cardRow('客户端类型', a.type === 'public' ? '公开客户端 · S256 PKCE' : '机密客户端 · S256 PKCE')
+          : field('客户端类型', 'ar-type', select('ar-type', [['confidential', '机密客户端 · 有业务后端'], ['public', '公开客户端 · 浏览器应用']], 'confidential'))}
+        ${field('精确回调地址', 'ar-callback', textInput('ar-callback', r?.redirect || 'https://workspace.example.invalid/callback', 240))}
+        <small>使用完整 HTTPS 地址。浏览器授权请求须与登记值精确匹配。</small>
+        ${field('目标 API（单一受众）', 'ar-aud', select('ar-aud', audiences.map(v => [v, v]), r?.aud || audiences[0]))}
+        <fieldset><legend>申请权限</legend>${['openid','profile','email'].map(v => `<label class="check"><input type="checkbox" id="ar-scope-${v}" ${(r?.scopes || ['openid']).includes(v) ? 'checked' : ''} ${v === 'openid' ? 'disabled' : ''}><span>${v}</span></label>`).join('')}</fieldset>
+        ${feedback}${cardActions(control(editing ? '保存应用信息' : '创建应用', editing ? 'save-app' : 'create-app', '', true)
+          + (editing ? control('管理凭据', 'credentials', d.selected) : '') + navButton('返回应用列表', 'apps', 'developer'))}</div>`;
+  }
+
+  function validRedirect(raw) {
+    try {
+      const url = new URL(raw);
+      const loopback = ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname);
+      return (url.protocol === 'https:' || (loopback && url.protocol === 'http:'))
+        && !url.username && !url.password && !raw.includes('#') && !raw.includes('*') && !/\s/.test(raw);
+    } catch { return false; }
+  }
+
+  function saveApp(s, editing) {
+    const d = model(s), name = val('ar-name'), redirect = val('ar-callback'), aud = val('ar-aud');
+    if (!name || !validRedirect(redirect) || !audiences.includes(aud)) {
+      clearFormError('请填写应用名称，并登记有效、无通配符和片段的精确回调地址。'); return;
+    }
+    if (!editing && s.apps.length >= s.quota) { clearFormError('已达到应用数量上限。'); return; }
+    if (editing && !appAt(s, d.selected)) return;
+    if (!editing) {
+      s.apps.push({ name, type: val('ar-type') === 'public' ? 'public' : 'confidential' });
+      d.selected = s.apps.length - 1;
+    }
+    const a = appAt(s, d.selected);
+    a.name = name;
+    Object.assign(a.review, { redirect, aud, scopes: ['openid', ...['profile','email'].filter(v => checkbox('ar-scope-' + v))] });
+    record(s, '应用', `${editing ? '已更新' : '已登记'}应用「${name}」`);
+    if (!editing && a.type === 'confidential') {
+      if (d.selected === 0) { s.secrets = 1; s.secretGeneration = 1; }
+      d.shown = { index: d.selected, generation: 1 };
+    }
+    s.page = !editing && a.type === 'confidential' ? 'credentials' : 'apps';
+    render();
+  }
+
+  function showCredential(s) {
+    const d = model(s), a = appAt(s, d.selected);
+    if (!a) return developerApps(s);
+    const r = a.review;
+    let html = title('应用凭据', `${esc(a.name)} · ${clientId(d.selected)}`, control('应用详情', 'detail', d.selected));
+    if (a.type === 'public') return html + '<div class="card"><h3>公开客户端</h3><p>本应用使用授权码和 S256 PKCE，无需应用密钥。</p></div>';
+    if (d.shown?.index === d.selected) html += `<section class="card"><h3>本次生成的演示凭据</h3><p>此面板关闭后只显示凭据状态。</p>
+      <code>DEMO-ONLY-CLIENT-${d.selected + 1}-V${d.shown.generation}</code>${cardActions(control('已记录，关闭展示', 'hide-secret', '', true))}</section>`;
+    const active = r.stage === 'active';
+    return html + '<section class="card"><h3>凭据状态</h3>'
+      + (r.count ? cardRow('当前凭据 · v' + r.generation, active ? '已配置 · 保存后不可回读' : '应用停用中') : cardRow('无有效凭据', '旧凭据已永久作废。'))
+      + (r.count === 2 ? cardRow('旧凭据 · v' + (r.generation - 1), '例行轮转后重叠有效 24 小时') : '')
+      + cardActions(control('轮转凭据', 'start-rotate', '', true, !active || r.count >= 2)
+        + (r.count === 2 ? control('演示重叠期结束', 'expire') : ''))
+      + '</section>' + incidentCard(s, d.selected);
+  }
+
+  function incidentCard(s, i) {
+    const a = appAt(s, i), r = a.review;
+    if (a.type === 'public') return '';
+    const states = { active: ['报告凭据泄露', 'incident'], disabled: ['生成替换凭据', 'replace'],
+      replaced: ['确认处置并恢复', 'resume'] };
+    const [label, op] = states[r.stage];
+    return '<section class="card"><h3>凭据泄露处置</h3>' + cardRow(
+      { active: '应用运行中', disabled: '应用已停用 · 待替换', replaced: '新凭据已配置 · 待恢复' }[r.stage],
+      '报告泄露后立即停用应用，撤销该应用全部用户的令牌与未兑换授权码。', control(label, 'start-' + op, i)) + '</section>';
+  }
+
+  function providers(s) {
+    const d = model(s);
+    if (d.providerEditor !== null) return providerEditor(s);
+    return title('上游登录配置', '查看身份来源、连接状态与配置的维护方式。', control('新增可信 OIDC', 'provider-new'))
+      + '<div class="card">' + d.providers.map((p, i) => cardRow(p.name, `${p.kind} · 网页维护 · ${p.enabled ? '已启用' : '已停用'} · 凭据已配置`,
+        control('编辑配置', 'provider-edit', i))).join('') + cardRow('Google', '部署引用 · 已启用 · 凭据由部署方挂载', control('查看只读配置', 'provider-read')) + '</div>';
+  }
+
+  function providerEditor(s) {
+    const e = model(s).providerEditor;
+    if (e.mode === 'readonly') return title('Google 登录配置', '由部署方维护') + '<div class="card">'
+      + cardRow('Issuer', 'https://accounts.google.com') + cardRow('凭据来源', '外部密钥引用 · 已配置', badge('只读'))
+      + cardActions(control('返回提供方列表', 'provider-back')) + '</div>';
+    return title(e.mode === 'new' ? '新增可信 OIDC' : '编辑上游配置', '秘密字段仅显示配置状态，登记新身份来源后独立建立绑定。')
+      + `<section class="card">${field('显示名称', 'ar-provider-name', textInput('ar-provider-name', e.name, 48))}
+      ${e.mode === 'new' ? field('演示 Issuer', 'ar-issuer', select('ar-issuer', oidcIssuers, e.issuer)) : cardRow('已绑定身份来源', e.issuer, badge('固定'))}
+      ${field('应用凭据', 'ar-secret-mode', select('ar-secret-mode', e.mode === 'new' ? [['replace','生成演示凭据']] : [['keep','保留已配置凭据'],['replace','替换为演示凭据']], e.secret))}
+      <label class="check"><input type="checkbox" id="ar-enabled" ${e.enabled ? 'checked' : ''}><span>启用此登录方式</span></label>
+      <small>企业内网 issuer 须由部署方放行，并通过 HTTPS 和受信任 CA 检查。</small>
+      ${e.checked ? note('上一次模拟连接检查已通过。保存时再次核对配置。') : ''}${feedback}
+      ${cardActions(control('模拟检查连接', 'provider-test') + control('审核并保存', 'provider-save', '', true) + control('取消', 'provider-back'))}</section>`;
+  }
+
+  function captureProvider(s) {
+    const e = model(s).providerEditor;
+    if (!e || e.mode === 'readonly') return false;
+    e.name = val('ar-provider-name'); e.secret = val('ar-secret-mode'); e.enabled = checkbox('ar-enabled');
+    if (e.mode === 'new') e.issuer = val('ar-issuer');
+    e.checked = false;
+    if (!e.name) { clearFormError('请填写显示名称。'); return false; }
+    if (e.mode === 'new' && !oidcIssuers.slice(0,2).some(([u]) => u === e.issuer)) {
+      clearFormError('内网地址未获部署方放行，现行配置仍有效。'); return false;
+    }
+    if (e.mode === 'new' && model(s).providers.some(p => p.issuer === e.issuer)) {
+      clearFormError('该身份来源已登记，可返回列表编辑。'); return false;
+    }
+    e.checked = true;
+    return true;
+  }
+
+  function settings(s) {
+    const toggles = [['localSignup','允许本地自助注册'],['externalSignup','允许第三方首次开户'],['devOpen','允许正常用户创建应用']];
+    return title('注册与部署策略', '本地注册和第三方首次开户分别生效。') + '<section class="card"><h3>账号准入</h3>'
+      + toggles.map(([key,label]) => `<label class="check"><input type="checkbox" data-admin-setting="${key}" ${s[key] ? 'checked' : ''}><span>${label}</span></label>`).join('')
+      + field('邮件策略', 'ar-mail', '<select id="ar-mail" data-admin-setting="mailPolicy"><option value="required"' + (s.mailPolicy === 'required' ? ' selected' : '') + '>要求验证邮箱</option><option value="none"' + (s.mailPolicy === 'none' ? ' selected' : '') + '>内网无邮件</option></select>')
+      + '</section><section class="card">' + cardRow('品牌外观', model(s).brand.name + ' · 简体中文', control('编辑品牌', 'brand-open')) + '</section>';
+  }
+
+  function brandPage(s) {
+    const b = model(s).brand;
+    return title('品牌外观', '系统名称、标志和主题色显示在统一认证入口。')
+      + `<div class="card">${field('系统名称','ar-brand-name',textInput('ar-brand-name', b.name, 32))}
+        ${field('演示标志','ar-mark', select('ar-mark', Object.entries(marks), b.mark))}
+        ${field('主题色','ar-color', select('ar-color', Object.entries(palette), b.color))}
+        ${feedback}${cardActions(control('保存并预览','brand-save','',true) + navButton('返回策略','settings','admin'))}</div>
+        <section class="card"><h3>当前品牌</h3><p style="color:${b.color}"><strong>${esc(b.mark)}　${esc(b.name)}</strong></p></section>`;
+  }
+
+  function audit(s) {
+    const d = model(s);
+    const rows = d.rows.filter(row => (!d.auditType || row.kind === d.auditType) && (!d.day || row.time.startsWith(d.day))
+      && (!d.keyword || (row.who + ' ' + row.what).toLowerCase().includes(d.keyword.toLowerCase())));
+    return title('安全审计', '默认保留 180 天。可按操作者、应用和事件日期查询。')
+      + '<div class="card">' + field('事件类别','ar-kind',select('ar-kind', [['','全部'], ...['应用','配置','账号'].map(v => [v,v])],d.auditType))
+      + field('操作者或应用','ar-search',textInput('ar-search',d.keyword))
+      + field('事件日期','ar-day',`<input type="date" id="ar-day" value="${esc(d.day)}">`)
+      + cardActions(control('筛选事件','filter','',true) + control('清除条件','clear-filter')) + '</div><section class="card"><h3>匹配事件 · ' + rows.length + '</h3>'
+      + (rows.map(row => cardRow(row.what, row.time + ' · ' + row.who, badge(row.kind))).join('') || '<p>没有符合条件的记录。</p>') + '</section>';
+  }
+
+  function userPage(s) {
+    const u = model(s).target, active = u.status === '正常';
+    return title('用户管理', '处理开发者资格、账号状态和已提交的删除申请。') + '<section class="card">'
+      + cardRow(u.name, u.status + ' · 稳定编号 member-014', badge(u.status))
+      + (u.status === '已删除' ? '' : cardRow('开发者资格', s.targetDeveloper ? '已授予' : '尚未授予', control(s.targetDeveloper ? '撤回管理权' : '授予管理权', 'grant', '', false, !active))
+        + cardRow('账号访问', active ? '登录和既有会话可用' : '已撤销既有访问', control(active ? '停用账号' : '恢复账号', active ? 'start-stop-user' : 'start-enable-user'))
+        + cardRow('账号恢复', '核验用户后可发起受控重置，用户随后重新登录。', active ? navButton('核验账号恢复申请','account-recovery','admin') : badge('账号停用中'))
+        + cardRow('账号删除申请', u.requested ? '已由用户提交 · 等待管理员处理' : '已处理', control('处理申请', 'start-delete-user')))
+      + '</section>' + (u.ownsApp && u.status !== '已删除' ? '<section class="card">' + cardRow('目标账号拥有的应用', '数据导出 · 已有用户接入',
+        control('移交给部署管理员', 'start-transfer')) + '</section>' : '');
+  }
+
+  function adminApps(s) {
+    return title('应用管理','查看应用运行状态，处理影响全部使用者的凭据泄露。')
+      + s.apps.map((a,i) => { const app = appAt(s,i);
+        return '<section class="card">' + cardRow(a.name, clientId(i) + ' · ' + a.review.aud, badge(app.review.stage === 'active' ? '启用' : '停用')) + '</section>' + incidentCard(s,i);
+      }).join('');
+  }
+
+  function scopeDirectory(s) {
+    const enabled = model(s).reportScopeEnabled;
+    return title('权限目录','应用只能请求已获准的权限。资源服务还会核对受众、资源归属和业务权限。')
+      + '<section class="card"><h3>OIDC 权限</h3>'
+      + cardRow('openid','以用户身份登录',badge('标准'))
+      + cardRow('profile','获取已同意披露的基本资料',badge('标准'))
+      + cardRow('email','获取已同意披露的联系邮箱',badge('标准')) + '</section>'
+      + '<section class="card"><h3>业务权限</h3>' + cardRow('read:reports','只读访问统计报表 · ' + (enabled ? '已启用' : '已停用'),
+        control(enabled ? '停用权限' : '重新启用', enabled ? 'start-stop-scope' : 'start-enable-scope')) + '</section>';
+  }
+
+  function integration(s) {
+    const d = model(s), a = appAt(s,d.selected);
+    if (!a) return developerApps(s);
+    return title('接入指引',esc(a.name) + ' · 授权码与 S256 PKCE',control('应用详情','detail',d.selected))
+      + '<section class="card"><h3>接入参数</h3>' + cardRow('Client ID',clientId(d.selected))
+      + cardRow('Issuer（演示）','https://auth.example.invalid') + cardRow('回调地址',a.review.redirect)
+      + cardRow('目标 API',a.review.aud) + cardRow('已登记权限',a.review.scopes.join(' ')) + '</section>'
+      + '<section class="card"><h3>会话与续期</h3><p>' + (a.type === 'public'
+        ? '浏览器可发起授权码登录。纯公开客户端不领取刷新令牌，授权到期后重新发起授权。'
+        : '业务后端保管刷新令牌并协调续期。默认浏览器只持有会话 Cookie；浏览器直连资源 API 时，可由业务后端提供短期访问令牌。') + '</p></section>';
+  }
+
+  const actions = {
+    rotate: ['轮转应用凭据','新值仅展示一次，旧值可在 24 小时重叠期内使用，已有令牌继续有效。'],
+    incident: ['确认凭据已泄露','立即停用应用并永久作废泄露凭据，撤销该应用全部用户的访问令牌、刷新令牌和未兑换授权码。'],
+    replace: ['生成替换凭据','新值仅本次展示。完成替换后，应用仍需单独恢复。'],
+    resume: ['恢复应用接入','确认新凭据已经部署且事故已处理。使用者需要重新取得令牌。'],
+    provider: ['保存上游配置','当前配置通过模拟检查后生效，替换的凭据无法回读。'],
+    'stop-user': ['停用账号','结束该用户全部本地会话，撤销本地令牌和未兑换授权码。'],
+    'enable-user': ['恢复账号','恢复后须重新登录，撤销的旧凭据继续失效。'],
+    'stop-scope': ['停用 read:reports','停止为任何应用新发或续期取得该权限，并使包含此权限的存量访问令牌失效。'],
+    'enable-scope': ['重新启用 read:reports','允许已登记的应用重新申请；先前失效的访问令牌保持失效。'],
+    'delete-user': ['处理账号删除申请','先停用并撤销访问，移交应用后清理个人资料和身份绑定。审计按保留策略处理。'],
+    transfer: ['移交应用所有权','将目标用户的应用「数据导出」移交给部署管理员。']
+  };
+
+  function confirmPanel(s) {
+    const p = model(s).pending;
+    return `<section class="card" id="ar-confirm" tabindex="-1"><h2>${esc(actions[p.op][0])}</h2><p>${esc(actions[p.op][1])}</p>
+      ${p.index !== null ? cardRow('目标应用', s.apps[p.index]?.name || '未知') : ''}
+      ${cardRow('重新认证', p.verified ? '管理员或开发者身份已模拟核验' : '需要近期重新认证', p.verified ? badge('已核验') : control('模拟重新认证','verify'))}
+      ${cardActions(control('确认执行','commit','',true,!p.verified) + control('取消','cancel'))}</section>`;
+  }
+
+  function start(s, op, index = null) {
+    if (!actions[op]) return;
+    model(s).pending = { op, index, verified: false, page: s.page, area: s.area };
+    render(); document.getElementById('ar-confirm')?.focus();
+  }
+  function finish(s) {
+    const d = model(s), p = d.pending;
+    if (!p?.verified || p.page !== s.page || p.area !== s.area) return;
+    const a = p.index !== null ? appAt(s,p.index) : null, r = a?.review;
+    d.pending = null;
+    const user = d.target;
+    const log = (kind, what) => record(s,kind,what);
+    switch (p.op) {
+      case 'rotate': case 'replace': {
+        if (!r || a.type === 'public' || (p.op === 'rotate' ? r.stage !== 'active' || r.count >= 2 : r.stage !== 'disabled')) break;
+        r.generation++; r.count = p.op === 'rotate' ? 2 : 1;
+        if (p.index === 0) { s.secrets = r.count; s.secretGeneration = r.generation; }
+        if (p.op === 'replace') r.stage = 'replaced';
+        d.selected = p.index; d.shown = { index: p.index, generation: r.generation };
+        if (s.area === 'developer') s.page = 'credentials';
+        log('应用', `「${a.name}」已生成${p.op === 'rotate' ? '轮转' : '替换'}凭据`); break;
+      }
+      case 'incident':
+        if (!r || r.stage !== 'active') break;
+        r.stage = 'disabled'; r.count = 0; d.shown = null;
+        if (p.index === 0) { s.secrets = 0; s.accessCount = 0; s.refreshCount = 0; s.codeCount = 0; s.authRequest = false; }
+        log('应用', `「${a.name}」已停用，所有用户的旧令牌、授权码与应用凭据已作废`); break;
+      case 'resume':
+        if (!r || r.stage !== 'replaced') break;
+        r.stage = 'active'; d.shown = null; log('应用', `「${a.name}」已恢复接入`); break;
+      case 'provider': {
+        const e = d.providerEditor;
+        if (!e?.checked || e.mode === 'readonly') break;
+        const provider = e.mode === 'new' ? { kind:'OIDC', issuer:e.issuer, version:0 } : d.providers[e.index];
+        provider.name = e.name; provider.enabled = e.enabled;
+        if (e.secret === 'replace' || e.mode === 'new') provider.version++;
+        if (e.mode === 'new') d.providers.push(provider);
+        d.providerEditor = null; s.providerUpdates++;
+        log('配置', `已保存「${provider.name}」${e.secret === 'replace' ? '并替换凭据' : '，已有凭据保留'}`); break;
+      }
+      case 'stop-user': user.status = '已停用'; log('账号','已停用 member-014，并撤销其访问'); break;
+      case 'enable-user': user.status = '正常'; log('账号','已恢复 member-014，须重新登录'); break;
+      case 'stop-scope': d.reportScopeEnabled = false; log('配置','已停用 read:reports 并使含有该权限的既有访问令牌失效'); break;
+      case 'enable-scope': d.reportScopeEnabled = true; log('配置','已重新启用 read:reports，原令牌保持失效'); break;
+      case 'transfer': user.ownsApp = false; log('应用','已将「数据导出」移交给部署管理员'); break;
+      case 'delete-user':
+        if (!user.requested || user.status === '已删除') break;
+        if (user.ownsApp) { user.status = '已停用'; log('账号','已停用 member-014 并撤销访问，请先移交应用再继续删除'); break; }
+        user.status = '已删除'; user.requested = false; user.name = '已删除账号'; s.targetDeveloper = false;
+        log('账号','已清理 member-014 的个人资料与身份绑定'); break;
+    }
+    render();
+  }
+
+  function page(s) {
+    if (!['developer','admin'].includes(s.area)) { clearTransient(s); return null; }
+    const d = model(s);
+    const allowed = s.service === 'up' && (s.area === 'admin' ? AuthModel.admin(s) : AuthModel.developer(s));
+    const k = s.area + '/' + s.page;
+    if (!allowed) { clearTransient(s); return null; }
+    if (d.lastView !== k) {
+      d.pending = null;
+      if (s.page !== 'providers') d.providerEditor = null;
+      if (s.page !== 'credentials' && s.page !== 'admin-apps') d.shown = null;
+    }
+    d.lastView = k;
+    if (d.pending) return confirmPanel(s);
+    const views = s.area === 'developer'
+      ? { apps:developerApps, create:x=>appForm(x,false), detail:x=>appForm(x,true), credentials:showCredential, integration }
+      : { providers, settings, brand:brandPage, audit, users:userPage, scopes:scopeDirectory, 'admin-apps':adminApps };
+    const body = views[s.page]?.(s);
+    if (s.area === 'admin' && s.page === 'admin-apps' && d.shown) {
+      return `<section class="card"><h3>新演示凭据</h3><code>DEMO-ONLY-CLIENT-${d.shown.index + 1}-V${d.shown.generation}</code>
+        ${cardActions(control('已记录，关闭展示','hide-secret'))}</section>` + body;
+    }
+    return body ?? null;
+  }
+  function clearTransient(s) {
+    const d = s.reviewOperations; if (!d) return;
+    d.lastView = ''; d.pending = null; d.providerEditor = null; d.shown = null;
+  }
+
+  function handleClick(el) {
+    const s = state, d = model(s), op = el.dataset.adminReview, ref = el.dataset.ref;
+    if (s.service !== 'up' || !(s.area === 'admin' ? AuthModel.admin(s) : s.area === 'developer' && AuthModel.developer(s))) return;
+    if (op === 'verify') { if (d.pending) d.pending.verified = true; render(); document.getElementById('ar-confirm')?.focus(); return; }
+    if (op === 'cancel') { d.pending = null; render(); return; }
+    if (op === 'commit') { finish(s); return; }
+    if (d.pending) return;
+    const shared = new Set(['start-incident','start-replace','start-resume','hide-secret']);
+    const devOnly = new Set(['detail','credentials','save-app','create-app','expire','start-rotate']);
+    if ((s.area === 'developer' && !shared.has(op) && !devOnly.has(op)) ||
+        (s.area === 'admin' && devOnly.has(op))) return;
+    if (op.startsWith('start-')) {
+      const code = op.slice(6), appOp = ['rotate','incident','replace','resume'].includes(code);
+      if (!appOp && s.area !== 'admin') return;
+      start(s, code, appOp ? Number(ref === '' ? d.selected : ref) : null); return;
+    }
+    switch (op) {
+      case 'detail': case 'credentials':
+        if (s.area !== 'developer' || !appAt(s,Number(ref))) return;
+        d.selected = Number(ref); d.shown = null; s.page = op; break;
+      case 'save-app': case 'create-app': saveApp(s, op === 'save-app'); return;
+      case 'hide-secret': d.shown = null; break;
+      case 'expire': {
+        const r = appAt(s,d.selected)?.review;
+        if (r?.stage === 'active' && r.count === 2) {
+          r.count = 1; if (d.selected === 0) s.secrets = 1;
+          record(s,'应用','旧应用凭据的重叠期已结束');
+        }
+        break;
+      }
+      case 'provider-new': d.providerEditor = { mode:'new', name:'企业 A', issuer:oidcIssuers[1][0], secret:'replace', enabled:true }; break;
+      case 'provider-read': d.providerEditor = { mode:'readonly' }; break;
+      case 'provider-edit': {
+        const p = d.providers[Number(ref)]; if (!p) return;
+        d.providerEditor = { ...p, mode:'edit', index:Number(ref), secret:'keep' }; break;
+      }
+      case 'provider-back': d.providerEditor = null; break;
+      case 'provider-test': if (!captureProvider(s)) return; break;
+      case 'provider-save': if (captureProvider(s)) start(s,'provider'); return;
+      case 'brand-open': s.page = 'brand'; break;
+      case 'brand-save': {
+        const name = val('ar-brand-name'), mark = val('ar-mark'), color = val('ar-color');
+        if (!name || !Object.hasOwn(marks,mark) || !Object.hasOwn(palette,color)) { clearFormError('请填写名称并选择可用的标志和主题色。'); return; }
+        d.brand = { name,mark,color }; record(s,'配置','已更新系统品牌'); break;
+      }
+      case 'filter': d.auditType = val('ar-kind'); d.keyword = val('ar-search'); d.day = val('ar-day'); break;
+      case 'clear-filter': d.auditType = ''; d.keyword = ''; d.day = ''; break;
+      case 'grant':
+        if (d.target.status !== '正常') return;
+        s.targetDeveloper = !s.targetDeveloper; record(s,'账号',s.targetDeveloper ? '已授予 member-014 开发者资格' : '已撤回 member-014 的应用管理权'); break;
+      default: return;
+    }
+    render();
+  }
+
+  document.addEventListener('click', event => {
+    const btn = event.target.closest('button');
+    if (!btn) return;
+    if ((btn.dataset.area && btn.dataset.area !== state.area) ||
+        ['OUTAGE','LOGOUT','EXPIRE_SESSION','FIXTURE','RESET'].includes(btn.dataset.action)) clearTransient(state);
+  }, true);
+  document.addEventListener('click', event => {
+    const el = event.target.closest('button[data-admin-review]');
+    if (el && !el.disabled) handleClick(el);
+  });
+  return { page, leave: clearTransient, brand: s => s?.reviewOperations?.brand || baseBrand, reset: () => { if (state.reviewOperations) delete state.reviewOperations; } };
+})();
+
+</script>
+<script>
+/* The review controls are separate from the product navigation. */
+(() => {
+  const panel = document.getElementById("review-panel");
+  const openPanel = () => {
+    if (!panel.open) panel.showModal();
+    panel.querySelector("[data-sample]")?.focus();
+  };
+  const sampleButtons = ["login", "member", "developer", "admin"];
+  const menuBeforeExtras = menus.admin.some(item => item[0] === "brand");
+  if (!menuBeforeExtras) menus.admin.push(["brand", "品牌外观", "/admin/branding"]);
+  const listModes = new Set(["applications", "apps", "users", "audit", "providers"]);
+  const listState = document.getElementById("review-list-state");
+  let listView = {key:"", mode:"ready"};
+  listState.addEventListener("change", () => {
+    listView = {key:state.area + "/" + state.page,mode:listState.value};
+    render();
+  });
+  const basePage = pageBody;
+  function canAccessArea() {
+    if (state.area === "admin") return AuthModel.admin(state);
+    if (state.area === "developer") return AuthModel.developer(state);
+    if (state.area === "account") return AuthModel.known(state) || (state.page === "totp" && state.phase === "pending");
+    return true;
+  }
+  const resetExtras = () => {
+    window.reviewAccount?.reset?.();
+    window.reviewAdmin?.reset?.();
+  };
+  pageBody = function reviewPageBody() {
+    window.reviewAccount?.observe?.(state);
+    if (!["developer","admin"].includes(state.area) || state.service === "down" || !canAccessArea() || state.page === "account-recovery") {
+      window.reviewAdmin?.leave?.(state);
+    }
+    const key = state.area + "/" + state.page;
+    if (key !== listView.key) listView = {key,mode:"ready"};
+    listState.value = listView.mode;
+    listState.disabled = !listModes.has(state.page);
+    if (!canAccessArea()) return basePage();
+    if (state.service === "down") {
+      return '<div class="card">'+title("服务暂不可用","当前操作尚未完成。连接恢复后，请重新检查状态并手动继续。")+button("恢复演示连接","RETRY",{},true)+'</div>';
+    }
+    if (listModes.has(state.page) && listView.mode !== "ready") {
+      const states = {
+        loading:["正在加载","正在读取列表，请稍候。"],
+        empty:["暂无记录","当前列表为空。"],
+        error:["读取失败","暂时无法读取列表，可以重试。"],
+        unauthorized:["没有访问权限","当前账号无权查看此列表。"]
+      };
+      const [heading, message] = states[listView.mode];
+      const action = listView.mode === "error" ? '<button type="button" data-review-read>重试</button>' : '';
+      return '<section class="card" role="status">'+title(heading,message)+action+'</section>';
+    }
+    return window.reviewAccount?.page?.(state) ?? window.reviewAdmin?.page?.(state) ?? basePage();
+  };
+  renderProduct = function reviewProduct() {
+    document.body.dataset.area = state.area;
+    const liveBrand = window.reviewAdmin?.brand?.(state);
+    document.querySelector(".brand strong").textContent = liveBrand?.name || "JAuth Hub";
+    document.querySelector(".brand-mark").textContent = liveBrand?.mark || "J";
+    if (liveBrand?.color && /^#[0-9a-f]{6}$/i.test(liveBrand.color)) {
+      document.documentElement.style.setProperty("--brand", liveBrand.color);
+    } else {
+      document.documentElement.style.removeProperty("--brand");
+    }
+    const eligible = ["account","developer","admin"].filter(area =>
+      area === "account" ? AuthModel.known(state) : area === "developer" ? AuthModel.developer(state) : AuthModel.admin(state)
+    );
+    $("areas").innerHTML = eligible.map(area =>
+      '<button type="button" data-area="'+area+'" class="'+(state.area===area?"active":"")+'" aria-current="'+(state.area===area?"page":"false")+'">'+esc(areaNames[area])+'</button>'
+    ).join("");
+    const section = menus[state.area] || [];
+    $("sidebar").innerHTML = '<div class="caption">'+esc(areaNames[state.area])+'</div>'+section.map(([page, label]) =>
+      '<button type="button" data-action="NAV" data-area="'+esc(state.area)+'" data-page="'+esc(page)+'" class="'+(state.page===page?"active":"")+'" aria-current="'+(state.page===page?"page":"false")+'">'+esc(label)+'</button>'
+    ).join("");
+    const landed = state.notice === AuthModel.initial().notice || state.notice?.startsWith("已载入明确标注") || state.notice?.startsWith("已进入");
+    const message = state.notice && !landed ? '<div class="status" role="status">'+esc(state.notice)+'</div>' : '';
+    $("content").innerHTML = message + pageBody();
+  };
+  document.getElementById("open-review").addEventListener("click", openPanel);
+  document.getElementById("open-review-footer").addEventListener("click", openPanel);
+  document.getElementById("close-review").addEventListener("click", () => panel.close());
+  document.addEventListener("click", (event) => {
+    const target = event.target.closest("button");
+    if (!target) return;
+    if (target.hasAttribute("data-review-read")) { listView.mode="ready"; render(); return; }
+    if (target.hasAttribute("data-scene") || target.hasAttribute("data-restart") || target.id === "reset") resetExtras();
+    if (!sampleButtons.includes(target.dataset.sample)) return;
+    resetExtras();
+    const role = target.dataset.sample;
+    scenarioIndex = 0;
+    stepIndex = 0;
+    if (role === "login") {
+      state = AuthModel.initial();
+    } else {
+      const area = role === "member" ? "account" : role;
+      state = AuthModel.reduce(AuthModel.initial(), {type:"FIXTURE",actor:role,area,page:menus[area][0][0]});
+    }
+    panel.close();
+    render();
+    $("content").focus();
+  }, true);
+  panel.addEventListener("close", () => document.getElementById("open-review").focus());
+  render();
+})();
+
+</script>
+</body>
+</html>
