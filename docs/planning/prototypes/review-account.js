@@ -10,6 +10,31 @@ window.reviewAccount = (() => {
     member: 'demo.user@example.invalid', developer: 'demo.dev@example.invalid',
     admin: 'demo.admin@example.invalid'
   };
+  const catalog = {
+    workspace: {name: '云帆工作台', owner: '云帆协作团队', mark: '帆', style: 'sail', summary: '团队协作与项目进度', callback: 'workspace.example.invalid', since: 42, last: 12},
+    calendar: {name: '时序日历', owner: '时序产品组', mark: '时', style: 'time', summary: '个人日历与会议安排', callback: 'calendar.example.invalid', since: 21, last: 84},
+    notes: {name: '青笺笔记', owner: '青笺工作室', mark: '笺', style: 'note', summary: '笔记和团队知识库', callback: 'notes.example.invalid', since: 8, last: 1430}
+  };
+  const scopeLabels = {openid: ['识别你的身份', '使用独立用户标识确认这是你的账号。'],
+    profile: ['读取基本资料', '向应用提供你的显示名称和头像。'],
+    email: ['读取联系邮箱', '向应用提供你的邮箱和验证状态。']};
+  const minute = 60000;
+  const day = 1440 * minute;
+  const since = duration => Date.now() - duration;
+  const shortDate = stamp => new Intl.DateTimeFormat('zh-CN',{month:'short',day:'numeric'}).format(stamp);
+  const time = stamp => new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(stamp);
+  function eventTime(stamp) {
+    const today = new Date();
+    const value = new Date(stamp);
+    const date = today.toDateString() === value.toDateString() ? '今天' :
+      new Date(Date.now() - day).toDateString() === value.toDateString() ? '昨天' : shortDate(stamp);
+    return date + ' ' + time(stamp);
+  }
+  const glyph = (name, size = 18) => window.suiteIcon?.(name, size) || '';
+  const heading = (label, desc) => `<header class="acct-heading"><h1>${esc(label)}</h1><p>${esc(desc)}</p></header>`;
+  const mark = (app, small = false) => `<span aria-hidden="true" class="acct-mark acct-mark-${app.style}${small?' acct-mark-sm':''}">${esc(app.mark)}</span>`;
+  const jump = (label, page, className = 'acct-text-link') => `<button type="button" class="${className}" data-action="NAV" data-area="account" data-page="${page}">${esc(label)}${glyph('chevron-right',15)}</button>`;
+  const people = () => '林知夏';
   let profiles = new Map();
   let lastRoute = '';
   let transient = {};
@@ -17,9 +42,19 @@ window.reviewAccount = (() => {
   let nextRequest = 1;
 
   function profile(actor = state.actor) {
-    if (!profiles.has(actor)) profiles.set(actor, {
-      password: loginPassword, generation: 0, codes: new Set(['DEMO-R0-A']), deletePending: false
-    });
+    if (!profiles.has(actor)) {
+      const freshAccount = state.createdAccounts > 0;
+      profiles.set(actor, {
+        password: loginPassword, generation: 0, codes: new Set(freshAccount ? [] : ['DEMO-R0-A']),
+        deletePending: false, birth: Date.now(), freshAccount,
+        grants: freshAccount ? {} : {calendar: ['openid','email'], notes: ['openid','profile']},
+        usedAt: {}, grantedAt: {}, activity: freshAccount ? [] : [
+          {kind:'monitor', text:'新设备登录', detail:'Chrome · Windows', at:since(12*minute)},
+          {kind:'apps', text:'同意时序日历访问邮箱', detail:'已授权应用', at:since(84*minute)},
+          {kind:'key', text:'启用验证器', detail:'账号安全', at:since(4*day)}
+        ], lastSecurity: null
+      });
+    }
     return profiles.get(actor);
   }
 
@@ -32,11 +67,44 @@ window.reviewAccount = (() => {
   }
 
   function observe(s) {
+    const p = profile(s.actor);
+    if (s.createdAccounts > 0 && !p.freshAccount) {
+      profiles.delete(s.actor);
+      profile(s.actor);
+    }
+    const owner = profile(s.actor);
+    const previous = owner.lastSecurity;
+    if (previous && previous.phase !== 'authenticated' && s.phase === 'authenticated') addActivity('monitor','登录账号','当前浏览器');
+    if (previous && previous.mfa !== s.mfaEnrolled) addActivity('key', s.mfaEnrolled ? '启用验证器' : '重置验证器','账号安全');
+    if (previous && previous.primary.length && !s.consent.length) {
+      delete owner.grantedAt.workspace;
+      addActivity('apps','撤销云帆工作台授权','已授权应用');
+    }
+    if (previous && !previous.primary.length && s.consent.length) owner.grantedAt.workspace = Date.now();
+    if (previous && s.accessCount > previous.accessCount && s.result === 'authorized') {
+      owner.usedAt.workspace = Date.now();
+      addActivity('apps','同意云帆工作台请求的权限','已授权应用');
+    }
+    if (previous && previous.bindings !== s.bindings.join(',')) addActivity('link','更新第三方登录绑定','登录方式');
+    owner.lastSecurity = {phase:s.phase,mfa:s.mfaEnrolled,primary:[...s.consent],accessCount:s.accessCount,bindings:s.bindings.join(',')};
     const route = [s.actor, s.area, s.page].join('/');
     if (lastRoute !== route) {
       transient = {};
       lastRoute = route;
     }
+  }
+  function addActivity(kind, text, detail) {
+    const rows = profile().activity;
+    rows.unshift({kind,text,detail,at:Date.now()});
+    if (rows.length > 20) rows.length = 20;
+  }
+  function grants() {
+    const records = {...profile().grants};
+    if (state.consent.length) records.workspace = [...state.consent];
+    return Object.keys(catalog).filter(key => records[key]?.length).map(id => ({
+      id, ...catalog[id], scopes: records[id], lastUsed: profile().usedAt[id] || profile().birth - catalog[id].last * minute,
+      granted: profile().grantedAt[id] || profile().birth - catalog[id].since * day
+    }));
   }
 
   const action = (key, label, primary = false) =>
@@ -51,8 +119,8 @@ window.reviewAccount = (() => {
   const form = (name, content) =>
     `<form method="dialog" autocomplete="off" data-account-form="${name}">${content}
        <div role="alert" class="account-error" data-account-error></div></form>`;
-  const card = (heading, description, content) =>
-    `<div class="card auth-card">${title(heading, description)}${content}</div>`;
+  const card = (name, description, content) =>
+    `<div class="card auth-card acct-form-card">${heading(name,description)}${content}</div>`;
   const row = (name, detail, control) =>
     `<div class="row"><div><strong>${esc(name)}</strong><small>${esc(detail)}</small></div>${control}</div>`;
   const sampleId = () => identity[state.actor] || identity.member;
@@ -78,13 +146,47 @@ window.reviewAccount = (() => {
   function loginPage() {
     const remember = state.actor === 'admin' ? '' :
       `<label class="check"><input type="checkbox" name="remember" ${state.remember ? 'checked' : ''}>保持登录</label>`;
-    return card('登录你的账号', '使用本系统账号，或选择已绑定的外部账号。',
+    return `<div class="acct-auth acct-login"><header><h1>登录账号</h1><p>${state.authRequest ? '继续前往云帆工作台。' : '访问你的 JAuth Hub 账号。'}</p></header>` +
       form('login', field('login', '账号', sampleId()) +
-        field('password', '密码', profile().password, 'password', '字段已填入演示凭据，请勿填写真实账号或密码。') +
-        remember + submit('登录')) +
-      `<div class="divider">其他登录方式</div><div class="stack">
-       ${['GitHub', 'Google', '系统 A'].map(provider => button('使用 ' + provider + ' 登录', 'UPSTREAM', {provider})).join('')}</div>
-       <div class="button-row">${button('忘记密码', 'FORGOT')}${state.localSignup ? navButton('注册账号', 'register', 'auth') : ''}</div>`);
+        field('password', '密码', profile().password, 'password') +
+        `<div class="acct-login-options">${remember}${button('忘记密码？', 'FORGOT')}</div>` + submit('登录')) +
+      `<div class="acct-or"><span>其他登录方式</span></div><div class="acct-providers">
+       ${['GitHub', 'Google', '系统 A'].map(provider => `<button type="button" data-action="UPSTREAM" data-provider="${provider}">${socialMark(provider)}${provider}</button>`).join('')}</div>
+       ${state.localSignup ? '<p class="acct-signup">还没有本系统账号？' + navButton('注册账号', 'register', 'auth') + '</p>' : ''}
+       <small class="acct-preview-note">预览环境，请使用预填的示例账号和密码。</small></div>`;
+  }
+
+  function socialMark(name) {
+    if (name === 'GitHub') return `<span class="acct-github" aria-hidden="true">${glyph('github',18) || 'G'}</span>`;
+    return `<span aria-hidden="true" class="acct-social acct-social-${name==='Google'?'g':'a'}">${name==='Google'?'G':'A'}</span>`;
+  }
+
+  function consentPage() {
+    const isReady = state.authRequest && AuthModel.known(state);
+    if (!isReady) return card('授权请求已失效', '重新发起请求后，才能向应用授予访问权限。',button('重新发起请求','NEW_AUTH',{},true));
+    const scopes = ['openid','profile','email'].map(scope => {
+      const [label, description] = scopeLabels[scope];
+      const fixed = scope === 'openid';
+      return `<label class="acct-scope"><input type="checkbox" data-scope="${scope}" ${state.selectedScopes.includes(scope)?'checked':''} ${fixed?'disabled':''}>
+        <span><strong>${label}</strong><small>${description}</small></span><em>${state.consent.includes(scope)?'已同意':fixed?'必需':'新增'}</em></label>`;
+    }).join('');
+    return `<article class="acct-auth acct-consent">${mark(catalog.workspace)}
+      <header><h1>授权云帆工作台</h1><p>${catalog.workspace.owner}开发的应用请求访问你的账号。</p></header>
+      <div class="acct-requester"><span class="acct-avatar-sm">${esc(people().slice(-1))}</span><span>${esc(people())}<small>${esc(sampleId())}</small></span></div>
+      <h2>请求的权限</h2>${scopes}
+      <div class="acct-consent-target">${glyph('link',15)}<span>授权后返回 <strong>${catalog.workspace.callback}</strong></span></div>
+      <div class="acct-consent-actions">${button('拒绝','DENY')}${button('同意所选权限','AUTHORIZE',{},true)}</div></article>`;
+  }
+
+  function resultPage() {
+    if (state.result === 'authorized') {
+      return card('已授权云帆工作台','应用可使用本次获准的权限。',
+        note(state.issuedScopes.map(scope => esc(scopeLabels[scope]?.[0] || scope)).join('、')) +
+        '<div class="button-row">'+navButton('查看已授权应用','applications','account') + button('重新发起授权','NEW_AUTH')+'</div>');
+    }
+    return card(state.result === 'denied' ? '已拒绝授权' : '尚无授权结果',
+      state.result === 'denied' ? '本次未向云帆工作台授予访问权限。' : '先从接入应用发起授权请求。',
+      button('重新发起授权','NEW_AUTH',{},true));
   }
 
   function registrationPage(external) {
@@ -188,12 +290,123 @@ window.reviewAccount = (() => {
       navButton('返回用户管理', 'users', 'admin'));
   }
 
+  function overviewPage() {
+    const records = grants();
+    const methods = Number(state.passwordUsable) + state.bindings.length;
+    const securityTitle = state.mfaEnrolled ? '双重验证已开启' : '开启双重验证';
+    const securityCopy = state.mfaEnrolled ? (profile().codes.size ? '使用密码或第三方账号登录后，还需验证你的身份。' : '验证器已启用，建议补充一次性恢复码。') : '用验证器为你的登录添加第二步身份检查。';
+    const shortcut = (pageName, icon, value, label, detail) =>
+      `<button type="button" data-action="NAV" data-page="${pageName}" data-area="account" class="acct-summary">
+        <span class="acct-summary-icon">${glyph(icon,20)}</span><span><small>${label}</small><strong>${value}</strong><em>${esc(detail)}</em></span>${glyph('chevron-right',16)}</button>`;
+    return `<div class="acct-workspace">${heading('账号概览', '管理你的登录、安全与应用授权。')}
+      <div class="acct-dashboard-top">
+        <section class="acct-security-card"><div class="acct-security-copy"><span class="acct-kicker">${glyph('shield',16)}账号保护</span>
+          <h2>${securityTitle}</h2><p>${securityCopy}</p>${jump(state.mfaEnrolled?'安全设置':'设置验证器',state.mfaEnrolled?'security':'totp','acct-hero-link')}</div>
+          <img class="acct-security-art" src="review-security-art.webp" alt=""></section>
+        <div class="acct-quick">
+          ${shortcut('connections','key',methods+' 种','登录方式',[state.passwordUsable?'密码':'',...state.bindings].filter(Boolean).join('、') || '暂无绑定')}
+          ${shortcut('sessions','monitor',state.sessionCount+' 台','登录设备',state.sessionCount>1?'包含当前设备及其他会话':'当前浏览器')}</div></div>
+      <div class="acct-dashboard-bottom">
+        <section class="acct-panel"><div class="acct-panel-head"><h2>已授权应用 <span>${records.length}</span></h2>${jump('查看全部','applications')}</div>
+          ${records.length ? records.slice(0,3).map(app => appRow(app,true)).join('') : '<p class="acct-none">尚未授权任何应用。</p>'}</section>
+        <section class="acct-panel"><div class="acct-panel-head"><h2>最近活动</h2></div>${timeline()}</section>
+      </div></div>`;
+  }
+
+  function timeline() {
+    const rows = profile().activity.slice(0,4);
+    if (!rows.length) return '<p class="acct-none">暂无安全活动。</p>';
+    return `<ol class="acct-timeline">${rows.map(entry => `<li>
+      <span class="acct-timeline-dot">${glyph(entry.kind,14)}</span>
+      <div><strong>${esc(entry.text)}</strong><small>${esc(entry.detail)}</small></div>
+      <time datetime="${new Date(entry.at).toISOString()}">${esc(eventTime(entry.at))}</time></li>`).join('')}</ol>`;
+  }
+
+  function appRow(app, compact) {
+    return `<button class="acct-app-row${compact?' acct-app-compact':''}" type="button" data-account-action="app-detail" data-account-id="${app.id}" aria-label="查看${esc(app.name)}的授权">
+      ${mark(app,true)}<span class="acct-app-name"><strong>${esc(app.name)}</strong><small>${esc(compact?app.summary:app.owner)}</small></span>
+      ${compact ? '' : `<span class="acct-app-permissions">${app.scopes.length} 项权限</span><time class="acct-app-time">${esc(eventTime(app.lastUsed))}</time>`}
+      <span class="acct-chevron">${glyph('chevron-right',16) || '›'}</span></button>`;
+  }
+
+  function filteredGrants() {
+    const query = (transient.query || '').trim().toLocaleLowerCase();
+    return grants().filter(app => [app.name,app.owner,app.summary,...app.scopes].join(' ').toLocaleLowerCase().includes(query));
+  }
+  function appListing() {
+    const rows = filteredGrants();
+    return rows.length ? rows.map(app=>appRow(app,false)).join('') :
+      `<div class="acct-empty">${glyph('search',23)}<strong>${transient.query?'没有匹配的应用':'尚未授权任何应用'}</strong>
+      <p>${transient.query?'可以搜索应用名称、发布者或权限。':'使用本账号授权的应用会显示在这里。'}</p>
+      ${transient.query?action('clear-query','清空搜索'):''}</div>`;
+  }
+  function applicationsPage() {
+    const selected = grants().find(app => app.id === transient.app);
+    if (selected) return applicationDetail(selected);
+    return `<div class="acct-workspace">${heading('已授权应用','查看哪些应用可以访问你的账号，并管理已授予的权限。')}
+      <section class="acct-panel acct-directory"><div class="acct-panel-head"><h2>应用列表 <span>${grants().length}</span></h2>
+        <label class="acct-search">${glyph('search',16)}<input type="search" data-acct-search autocomplete="off" placeholder="搜索应用或发布者" aria-label="搜索已授权应用" value="${esc(transient.query || '')}"></label></div>
+        <div class="acct-list-label"><span>应用与发布者</span><span>已授权范围</span><span>最近使用</span></div>
+        <div data-acct-results>${appListing()}</div></section></div>`;
+  }
+  function applicationDetail(app) {
+    const scopes = app.scopes.map(scope => `<li><span class="acct-check-icon">${glyph('check',15) || '✓'}</span>
+      <div><strong>${esc(scopeLabels[scope]?.[0] || scope)}</strong><small>${esc(scopeLabels[scope]?.[1] || '')}</small></div><code>${esc(scope)}</code></li>`).join('');
+    return `<div class="acct-workspace"><button type="button" class="acct-back" data-account-action="app-back">‹ 返回已授权应用</button>
+      <header class="acct-detail-head">${mark(app)}<div><h1 tabindex="-1">${esc(app.name)}</h1><p>${esc(app.owner)} · ${esc(app.summary)}</p></div></header>
+      <div class="acct-detail-grid"><section class="acct-panel"><div class="acct-panel-head"><h2>已授权权限</h2></div><ul class="acct-permission-list">${scopes}</ul></section>
+      <section class="acct-panel"><div class="acct-panel-head"><h2>授权信息</h2></div><dl class="acct-metadata">
+        <dt>发布者</dt><dd>${esc(app.owner)}</dd><dt>应用域名</dt><dd>${esc(app.callback)}</dd>
+        <dt>首次授权</dt><dd>${shortDate(app.granted)}</dd><dt>最近使用</dt><dd>${eventTime(app.lastUsed)}</dd></dl></section></div>
+      <section class="acct-danger"><div><h2>${transient.revoke?'确认撤销此应用？':'撤销授权'}</h2>
+        <p>${transient.revoke ? esc(app.name)+' 的现有令牌、未完成的授权码与授权同意将失效。应用保存的数据须在应用内管理。' : '撤销后，此应用须重新取得你的同意才能继续访问。'}</p></div>
+        <div class="acct-actions">${transient.revoke ? action('cancel-app-revoke','保留授权') + action('confirm-app-revoke','确认撤销') : action('ask-app-revoke','撤销授权')}</div></section></div>`;
+  }
+
+  function devicesPage() {
+    const devices = [
+      {icon:'monitor', name:'Windows 电脑', browser:'Chrome', location:'上海', stamp:'正在使用'},
+      {icon:'smartphone', name:'iPhone',browser:'Safari',location:'上海',stamp:eventTime(since(196*minute))}
+    ].slice(0, state.sessionCount);
+    const rows = devices.map((item,index)=>`<div class="acct-item"><span class="acct-item-icon">${glyph(item.icon,22)}</span>
+      <div><strong>${item.name}</strong><small>${item.browser} · ${item.location} · ${item.stamp}</small></div>
+      ${index===0?'<span class="acct-chip">当前设备</span>':''}</div>`).join('');
+    return `<div class="acct-workspace">${heading('登录设备','查看当前账号仍然有效的本系统登录会话。')}
+      <section class="acct-panel"><div class="acct-panel-head"><h2>活跃设备 <span>${state.sessionCount}</span></h2></div>${rows || '<p class="acct-none">暂无活跃设备。</p>'}</section>
+      <section class="acct-panel acct-settings-list">${row('退出当前设备','结束当前浏览器的本系统会话。',button('退出当前设备','LOGOUT'))}
+      ${row('退出所有设备','全部本地会话、令牌及未兑换授权码将失效。',button('退出所有设备','SENSITIVE',{intent:'logout-all'}))}</section></div>`;
+  }
+
+  function connectionsPage() {
+    const offlineGuard = !state.passwordUsable && state.bindings.length < 2;
+    const providers = ['GitHub','Google',...state.bindings.filter(x => !['GitHub','Google'].includes(x))];
+    const rows = providers.map(name => {
+      const bound = state.bindings.includes(name);
+      const control = name === 'GitHub' ? button(bound?'解绑 GitHub':'绑定 GitHub','SENSITIVE',{intent:bound?'unlink':'bind'}) :
+        `<button type="button" data-account-action="manage-provider" data-account-id="${esc(name)}">${bound?'解绑':'绑定'} ${esc(name)}</button>`;
+      return `<div class="acct-item"><span class="acct-item-icon">${socialMark(name)}</span><div><strong>${esc(name)}</strong>
+        <small>${bound?'已绑定，可用此方式登录':'尚未绑定'}</small></div>${control}</div>`;
+    }).join('');
+    const manage = transient.provider;
+    const bound = state.bindings.includes(manage);
+    const proof = state.mfaEnrolled ? field('proof','验证当前账号身份','','text','动态码演示值为 '+totpCode+'。') :
+      '<label class="check"><input type="checkbox" required name="auth-proof">已重新验证当前登录方式（演示）</label>';
+    const extra = manage ? `<section class="acct-panel acct-confirm"><h2>${bound?'解绑':'绑定'} ${esc(manage)}</h2>
+      <p>${bound?'解绑后，你的全部本地会话、令牌与未兑换授权码将失效。':'确认当前账号并验证外部身份后，才会绑定两者。'}</p>
+      ${bound&&offlineGuard ? note('这是最后一种可用登录方式。绑定其他方式后再试。') :
+        form('provider',proof + `<label class="check"><input type="checkbox" name="provider-checked" required>${bound?'已验证保留的其他登录方式可用':'已完成外部身份验证'}（演示）</label>` + submit(bound?'确认解绑并重新登录':'确认绑定'))}
+      ${action('cancel-provider','取消')}</section>` : '';
+    return `<div class="acct-workspace">${heading('登录方式','管理已绑定的外部身份，或使用本地密码登录。')}
+      <section class="acct-panel"><div class="acct-panel-head"><h2>第三方身份</h2></div>${rows}</section>${extra}
+      <section class="acct-panel acct-settings-list">${row('本地密码',state.passwordUsable?'已设置，可用于登录当前账号。':'当前账号没有本地密码。',jump('管理密码','change-password'))}</section></div>`;
+  }
+
   function securityPage() {
-    return title('安全设置', '管理密码、验证器、恢复方式和账号状态。') + '<div class="card">' +
+    return '<div class="acct-workspace">'+heading('安全设置', '管理密码、验证器及账号恢复方式。') + '<section class="acct-panel acct-settings-list"><div class="acct-panel-head"><h2>身份验证</h2></div>' +
       row('登录密码', '修改或重置后须重新登录所有设备。', navButton('管理密码', 'change-password', 'account')) +
       row('验证器', state.mfaEnrolled ? '已启用' : '尚未启用', navButton('验证器设置', 'totp', 'account')) +
       row('一次性恢复码', '可生成新码并使旧码失效。', navButton('管理恢复码', 'recovery', 'account')) +
-      row('账号删除', profile().deletePending ? '申请已提交，等待管理员处理。' : '提交后由管理员核验、停用并处置关联应用。', navButton('查看删除申请', 'delete-request', 'account')) + '</div>';
+      '</section><section class="acct-panel acct-settings-list">'+row('账号删除', profile().deletePending ? '申请已提交，等待管理员处理。' : '提交后由管理员核验、停用并处置关联应用。', navButton('查看删除申请', 'delete-request', 'account')) + '</section></div>';
   }
 
   function changePasswordPage() {
@@ -219,13 +432,14 @@ window.reviewAccount = (() => {
     if (s.area === 'admin' && s.page === 'account-recovery') return adminRecovery();
     if (s.area === 'auth') {
       const views = {login: loginPage, register: () => registrationPage(false), external: () => registrationPage(true),
-        verify: verifyPage, mfa: mfaPage, forgot: forgotPage, reset: resetPage};
+        verify: verifyPage, mfa: mfaPage, forgot: forgotPage, reset: resetPage, consent: consentPage, result: resultPage};
       return views[s.page]?.() ?? null;
     }
     if (s.area !== 'account') return null;
     if (s.page === 'totp') return totpPage();
     if (!AuthModel.known(s)) return null;
-    const views = {security: securityPage, recovery: recoveryPage, 'change-password': changePasswordPage, 'delete-request': deletePage};
+    const views = {overview: overviewPage, applications: applicationsPage, sessions: devicesPage, connections: connectionsPage,
+      security: securityPage, recovery: recoveryPage, 'change-password': changePasswordPage, 'delete-request': deletePage};
     return views[s.page]?.() ?? null;
   }
 
@@ -254,6 +468,20 @@ window.reviewAccount = (() => {
     const fail = (name, msg) => report(el, name, msg);
     if (state.service !== 'up') return fail('', '连接暂不可用，请恢复连接后重新操作。');
     switch (el.dataset.accountForm) {
+      case 'provider': {
+        if (!AuthModel.known(state) || state.area !== 'account' || state.page !== 'connections' || !transient.provider) return;
+        if (state.mfaEnrolled ? value('proof') !== totpCode : !inputs.has('auth-proof')) return fail(state.mfaEnrolled?'proof':'auth-proof','请验证当前身份。');
+        if (!inputs.has('provider-checked')) return fail('provider-checked','请完成外部身份或保留登录方式验证。');
+        const source = transient.provider;
+        if (state.bindings.includes(source)) {
+          if (!state.passwordUsable && state.bindings.length < 2) return fail('provider-checked','请先添加另一种登录方式。');
+          state.bindings = state.bindings.filter(name => name !== source);
+          return invalidateAccess('已解绑 '+source+'。请使用保留的方式重新登录。');
+        }
+        state.bindings.push(source);
+        delete transient.provider;
+        return showNotice('已绑定 '+source+'，下次登录时可以使用。');
+      }
       case 'login':
         if (value('login') !== sampleId() || value('password') !== profile().password) return fail('login', '账号或密码不匹配，请使用预填的演示账号与密码。');
         state.remember = state.actor !== 'admin' && inputs.has('remember');
@@ -336,9 +564,44 @@ window.reviewAccount = (() => {
     }
   }
 
-  function handleClick(key) {
+  function handleClick(key, id) {
     if (state.service !== 'up') return showNotice('服务暂不可用。请在恢复连接后重新发起操作。');
     switch (key) {
+      case 'app-detail':
+        if (!AuthModel.known(state) || !grants().some(app => app.id === id)) return;
+        if (state.page !== 'applications') go('applications','account');
+        transient.app = id;
+        transient.revoke = false;
+        render();
+        return document.querySelector('.acct-detail-head h1')?.focus();
+      case 'app-back':
+        transient.app = null;
+        transient.revoke = false;
+        break;
+      case 'clear-query':
+        transient.query = '';
+        render();
+        return document.querySelector('[data-acct-search]')?.focus();
+      case 'ask-app-revoke':
+      case 'cancel-app-revoke':
+        transient.revoke = key === 'ask-app-revoke';
+        render();
+        return document.querySelector(transient.revoke?'[data-account-action=cancel-app-revoke]':'[data-account-action=ask-app-revoke]')?.focus();
+      case 'confirm-app-revoke': {
+        if (!AuthModel.known(state) || !transient.revoke || !grants().some(app=>app.id===transient.app)) return;
+        const app = transient.app;
+        transient.app = null;
+        transient.revoke = false;
+        if (app === 'workspace') {
+          state = AuthModel.reduce(state,{type:'SENSITIVE',intent:'revoke'});
+          return dispatch({type:'CONFIRM'});
+        }
+        delete profile().grants[app];
+        addActivity('apps','撤销'+catalog[app].name+'授权','已授权应用');
+        return showNotice('已撤销'+catalog[app].name+'的授权。');
+      }
+      case 'manage-provider': transient.provider = id; break;
+      case 'cancel-provider': delete transient.provider; break;
       case 'change-factor': transient.useBackup = !transient.useBackup; break;
       case 'factor-help': transient.factorHelp = true; break;
       case 'start-replace': transient.replace = true; break;
@@ -384,7 +647,13 @@ window.reviewAccount = (() => {
   });
   document.addEventListener('click', event => {
     const el = event.target.closest('[data-account-action]');
-    if (el && !el.disabled) handleClick(el.dataset.accountAction);
+    if (el && !el.disabled) handleClick(el.dataset.accountAction,el.dataset.accountId);
+  });
+  document.addEventListener('input',event=>{
+    if (!event.target.matches('[data-acct-search]') || state.page !== 'applications') return;
+    transient.query = event.target.value;
+    const results = document.querySelector('[data-acct-results]');
+    if (results) results.innerHTML = appListing();
   });
   return {page, observe, reset};
 })();

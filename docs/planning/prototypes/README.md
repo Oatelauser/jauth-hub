@@ -1,24 +1,31 @@
-# JAuth Hub 可交互 UI 审核版
+# JAuth Hub 交互原型
 
-双击 [jauth-ui-review.html](jauth-ui-review.html) 即可离线体验。这个文件内含全部样式与脚本，可单独下载。页面里的演示账号已预填，验证码和恢复码按场景在页面上提示。所有操作只影响本次演示，刷新文件可重置。
+下载或双击 [单文件审核版](jauth-ui-review.html)。默认显示普通用户林知夏的账号概览。右上角“预览身份”可载入登录、普通用户、开发者或管理员样本。样本数据可操作，切换样本会重置本轮改动。所有图片、图标和脚本均随文件提供，浏览器可以离线打开。
 
-## 建议的走查路径
+## 从任务开始走查
 
-| 从哪里开始 | 可以实际操作的内容 |
-|---|---|
-| 默认登录页 | 登录、验证器或恢复码、取消可选 scope、同意或拒绝。第三方首次开户、开户开关和邮箱策略可从右上角“切换演示场景”载入。 |
-| 普通用户 | 查看授权并撤销、查看会话和全部退出、绑定或解绑、初始化验证器、一次性恢复码、删除申请；忘记密码可体验邮件和管理员核验的两种路径。 |
-| 开发者 | 创建公开或机密应用、填写回调和目标 API、轮转凭据、确认泄露后停用及替换。 |
-| 管理员 | 审核开发者资格、处理删除和应用移交、编辑网页维护的登录提供方、查看部署只读配置、配置内网上游、检查审计筛选和品牌预览。 |
+| 要完成的事 | 路径 | 可以核对的结果 |
+|---|---|---|
+| 收回一个应用的权限 | 账号概览 → 已授权应用 → 搜索“时序日历” → 查看详情 → 撤销 | 确认页显示影响范围。回到列表后，其他应用仍在。 |
+| 检查一次登录授权 | 预览身份 → 登录 → 输入预填账号 → 按提示完成二次验证 → 调整可选权限 | 同意前可见应用与请求范围。结果页列出本次实际授予的权限。 |
+| 修改一个业务网站的接入配置 | 预览身份 → 开发者 → 我的应用 → 选择应用 → 回调与权限 → 保存 → 接入配置 | 配置与所选应用关联，接入页反映修改。凭据单独管理。 |
+| 处理账号删除 | 预览身份 → 管理员 → 管理概览 → 林小满的删除申请 | 核查关联应用并完成受控处理后，待办消失，可在审计中回看。 |
+| 检查身份来源 | 管理概览 → 上游登录配置 | 可区分网页维护和部署只读来源，查看启用状态并进入对应配置。 |
 
-演示控制台位于“切换演示场景”。切换样本会换入相应模拟身份；日常产品导航只展示该身份能使用的入口。在授权应用等列表上，可从控制台依次预览正常、加载、空、失败与无权限状态。审核意见请写明入口、操作和希望看到的结果。[最终 UI 原型人工审核](https://github.com/Oatelauser/jauth-hub/issues/12)
+桌面使用分组侧栏。手机点左上角菜单切换页面。已登录时可以用放大镜或 Ctrl+K（macOS 为 ⌘K）搜索当前身份有权访问的页面。浏览器的前进和后退可返回已访问页面。“预览与场景”里仍可切换开户、内网恢复、服务异常等样本。
 
-## 本次浏览器检查
+## 界面预览
 
-- Chromium 中点按恢复码的首次展示、重复消费拒绝、密码重置后仍需 MFA、内网管理员核验以及账号删除申请。键盘 Enter 可提交登录进入 MFA，Escape 可关闭场景弹窗并将焦点还给触发按钮。
-- Chromium 中点按应用创建、回调校验、公开客户端凭据状态、泄露处置、网页/部署两种上游配置、内网允许名单、审计筛选、品牌和受控删除。列表读取失败可手动重试。
-- 以 1280 × 900 和 390 × 844 捕获登录页。在 390px CSS 视口检查四类入口下 19 个登录或导航页面，未检测到整页水平溢出。手机检查使用 Chromium 视口模拟。[桌面登录](review-login-desktop.png) · [手机登录](review-login-mobile.png) · [管理员配置](review-providers-desktop.png)
+[桌面账号概览](review-account-desktop.png) · [手机账号概览](review-account-mobile.png) · [开发者工作台](review-developer-desktop.png) · [管理概览](review-admin-desktop.png) · [上游配置](review-providers-desktop.png) · [桌面登录](review-login-desktop.png) · [手机登录](review-login-mobile.png)
 
-源文件入口为 [auth-journeys.prototype.html](auth-journeys.prototype.html)，依赖同目录的 CSS 与三个 JS 文件。审核版单文件将这些本地资源内联，双击后可以离线体验。开发版将按既定 Vue 3 / TypeScript / Vite / Element Plus 工程接入真实 API；此原型使用 HTML、CSS 和内存状态模拟界面。真实登录、令牌安全、后端权限、Native 行为和发行包按产品验收矩阵单独验证。
+## 设计参考
 
-当前等待用户审核。此前归档的内部草稿见[原始版本](https://github.com/Oatelauser/jauth-hub/tree/8680b2c3c9ade9000ecda7569500c193cd634994/docs/planning/prototypes)。
+- 用户可从已授权应用列表查看单个应用的权限，并对该应用撤销授权。详情与确认页将影响范围放在操作按钮附近。[GitHub 授权应用管理](https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-oauth-apps) · [Google 第三方连接管理](https://support.google.com/accounts/answer/13533235?hl=zh-Hans)
+- 开发者先选择应用，再在应用内维护标识、回调、凭据与接入参数。用户同意页把开发者身份和请求范围列在一起。[Auth0 应用设置](https://auth0.com/docs/get-started/applications/application-settings) · [GitHub 应用授权](https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/authorizing-oauth-apps)
+- 桌面同时呈现导航和内容，小屏按当前任务展示，导航由菜单呼出。实现采用本地 HTML、CSS 与 JavaScript。[Primer 页面布局示例](https://github.com/primer/react/blob/b417a8fa564eafce70ee4633cbcb5a01d41d83fb/packages/react/src/PageLayout/PageLayout.examples.stories.tsx) · [Primer 导航可访问性](https://primer.style/product/components/nav-list/accessibility/)
+
+## 验证与构建
+
+Chromium 已验证选择性授权、单应用撤销、应用创建与配置保存、管理员待办与审计联动。390、1280、1440 像素的三类工作区概览均已检查，390 像素另查了 13 个子页面，未发现整页横向溢出。实测了菜单、键盘搜索、历史前进后退以及普通身份直接打开管理链接时的受限页面。手机通过视口模拟检查。
+
+[源文件入口](auth-journeys.prototype.html) 引用本目录的样式、脚本与插图。在仓库根目录运行 `node docs/planning/prototypes/build-review.mjs` 可重新生成审核版。原型的账号、凭据、审计和服务状态都在浏览器内模拟。生产 Vue 前端、后端权限和真实第三方登录将在人工审核后实施及验收。[原型人工审核票](https://github.com/Oatelauser/jauth-hub/issues/12)
