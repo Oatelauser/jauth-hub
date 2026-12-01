@@ -12,4 +12,4 @@
 - [核心前端页面候选](frontend-pages.md)
 - [领域词汇表](../../GLOSSARY.md)
 
-产品、安全、技术和交付决策已确定，实时状态以正式地图为准。下一关由用户亲自审核可交互 UI 原型。[最后技术收口：公共库适配与实现细节](https://github.com/Oatelauser/jauth-hub/issues/11)按模块评估用户提供的 [spring-plus-framework](https://github.com/Oatelauser/spring-plus-framework/tree/v1.1.0) 及其 Maven Central 发行物。用户已确认没有本地授权服务器 demo。研究分支为独立资料资产，不开PR、不合并到实现分支。旧远端main与代码历史保留。
+产品、安全、技术和交付决策已确定。[第三版 UI 已通过用户审核](https://github.com/Oatelauser/jauth-hub/issues/12#issuecomment-7317649092)。正式开发从[建立可运行的独立 OAuth 2.1 / OIDC 开发基线](https://github.com/Oatelauser/jauth-hub/issues/13)开始。[最后技术收口：公共库适配与实现细节](https://github.com/Oatelauser/jauth-hub/issues/11)按模块评估用户提供的 [spring-plus-framework](https://github.com/Oatelauser/spring-plus-framework/tree/v1.1.0) 及其 Maven Central 发行物。用户已确认没有本地授权服务器 demo。研究分支为独立资料资产，不开PR、不合并到实现分支。旧远端main与代码历史保留。
