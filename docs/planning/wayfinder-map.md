@@ -7,7 +7,9 @@
 用户明确要求：以后新项目统一使用本项目的认证与登录；从零建设 OAuth 2.1 + OIDC，不做旧JWT迁移，不参考旧jauth-hub代码；Java25 + Boot4.x；独立前端与明确可操作页面；最终功能发布GitHub。
 
 - [决策票索引](decision-index.md)
+- [首版技术实施契约](technical-implementation-contract.md)
+- [Java 25 规约门禁预验](java25-quality-probe.md)
 - [核心前端页面候选](frontend-pages.md)
 - [领域词汇表](../../GLOSSARY.md)
 
-当前是产品与安全决策阶段，实时进度以正式地图为准，尚未实现产品。[最后技术收口：公共库适配与实现细节](https://github.com/Oatelauser/jauth-hub/issues/11)按模块评估用户提供的 [spring-plus-framework](https://github.com/Oatelauser/spring-plus-framework/tree/v1.1.0) 及其 Maven Central 发行物。用户已确认没有本地授权服务器 demo。研究分支为独立资料资产，不开PR、不合并到实现分支。旧远端main与代码历史保留。
+产品、安全、技术和交付决策已确定，实时状态以正式地图为准。下一关由用户亲自审核可交互 UI 原型。[最后技术收口：公共库适配与实现细节](https://github.com/Oatelauser/jauth-hub/issues/11)按模块评估用户提供的 [spring-plus-framework](https://github.com/Oatelauser/spring-plus-framework/tree/v1.1.0) 及其 Maven Central 发行物。用户已确认没有本地授权服务器 demo。研究分支为独立资料资产，不开PR、不合并到实现分支。旧远端main与代码历史保留。

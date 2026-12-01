@@ -74,7 +74,7 @@ Native运行验证必须覆盖镜像构建后新增/修改注册客户端及已�
 
 继承仓库既有要求：Java改动先跑相关测试，再全量规约、格式及安全检查；阿里规范、Spotless、静态安全/依赖审计和delegate评审互补。交付前关键/高等级问题清零，中等级修复或按既有评审规则逐条记录；不得靠降低阈值、跳过解析失败文件、忽略规则加载错误或虚假豁免换取通过。
 
-当前本地手册固定的PMD6/P3C与Java25不兼容，最后技术票必须在开工前明确兼容工具链及规则映射，修订相冲突的手册并实际证明全量解析、规则加载与违规能触发失败。不能把运行在JDK25上等同于能分析Java25源码。Spotless/字节码安全分析工具也需校验其实际版本兼容性。
+原手册的 PMD 6/P3C 配方拒绝 Java 25 源级。已选用 PMD 7 与社区迁移包，将九组规则逐项映射，并从最终手册配置验证正常、违规及无法解析的输入。发布前使用真实产品依赖再执行全量检查。[工具验证记录](java25-quality-probe.md)不能把运行在JDK25上等同于能分析Java25源码。Spotless/字节码安全分析工具也需校验其实际版本兼容性。
 
 发布流程沿用版本范围冻结、文档/CHANGELOG随功能更新、全量评审、测试与CI通过后打不可移动的annotated tag。对于全新实现，不得把旧jauth代码作为参照臂；参照由协议标准、独立客户端以及相同验收集在JVM与Native运行的行为组成。新版本才开始建立自身兼容性基线，不伪造已有发布基线。
 
@@ -89,7 +89,7 @@ CI与发布包须留存提交、工具链/依赖、环境、实际命令、测�
 
 升级演练应记录起止版本、数据迁移、签名密钥和撤销状态的连续性，以及中途失败后的恢复结果。首版用空库验证初始化，对包内迁移使用受控样本。后续有自身已发布版本后，用上一受支持版本的数据演练升级。涉及不可逆数据变更时，在切换前明确可回退的程序版本、数据库恢复点和恢复后安全核对步骤。
 
-最后技术票须实证 Java 25 全量规约检查的可行配置。嵌入阶段启动 Maven Central 发布时，再核对当时的 Portal、坐标及签名要求。[Java 25 与 Native 核验](https://github.com/Oatelauser/jauth-hub/blob/e3bd2753e1b084f46378ad47f87def83181f1b47/docs/research/delivery-gate-compatibility.md) · [发布渠道核验](https://github.com/Oatelauser/jauth-hub/blob/e3bd2753e1b084f46378ad47f87def83181f1b47/docs/research/publishing-current-constraints.md)
+Java 25 规约可行配置及其覆盖边界已在最后技术票记录。嵌入阶段启动 Maven Central 发布时，再核对当时的 Portal、坐标及签名要求。[Java 25 与 Native 核验](https://github.com/Oatelauser/jauth-hub/blob/e3bd2753e1b084f46378ad47f87def83181f1b47/docs/research/delivery-gate-compatibility.md) · [发布渠道核验](https://github.com/Oatelauser/jauth-hub/blob/e3bd2753e1b084f46378ad47f87def83181f1b47/docs/research/publishing-current-constraints.md)
 
 ## UI审核与尚未完成
 
