@@ -1,5 +1,6 @@
 /* 交互原型使用固定的演示输入，所有账号状态只存在当前页面内存中。 */
 window.reviewAccount = (() => {
+  const atriumArt = "review-atrium.webp";
   'use strict';
 
   const loginPassword = 'Demo-only-01';
@@ -11,9 +12,9 @@ window.reviewAccount = (() => {
     admin: 'demo.admin@example.invalid'
   };
   const catalog = {
-    workspace: {name: '云帆工作台', owner: '云帆协作团队', mark: '帆', style: 'sail', summary: '团队协作与项目进度', callback: 'workspace.example.invalid', since: 42, last: 12},
-    calendar: {name: '时序日历', owner: '时序产品组', mark: '时', style: 'time', summary: '个人日历与会议安排', callback: 'calendar.example.invalid', since: 21, last: 84},
-    notes: {name: '青笺笔记', owner: '青笺工作室', mark: '笺', style: 'note', summary: '笔记和团队知识库', callback: 'notes.example.invalid', since: 8, last: 1430}
+    workspace: {icon: 'layers-3', name: '云帆工作台', owner: '云帆协作团队', mark: '帆', style: 'sail', summary: '团队协作与项目进度', callback: 'workspace.example.invalid', since: 42, last: 12},
+    calendar: {icon: 'calendar-days', name: '时序日历', owner: '时序产品组', mark: '时', style: 'time', summary: '个人日历与会议安排', callback: 'calendar.example.invalid', since: 21, last: 84},
+    notes: {icon: 'book-open', name: '青笺笔记', owner: '青笺工作室', mark: '笺', style: 'note', summary: '笔记和团队知识库', callback: 'notes.example.invalid', since: 8, last: 1430}
   };
   const scopeLabels = {openid: ['识别你的身份', '使用独立用户标识确认这是你的账号。'],
     profile: ['读取基本资料', '向应用提供你的显示名称和头像。'],
@@ -32,7 +33,7 @@ window.reviewAccount = (() => {
   }
   const glyph = (name, size = 18) => window.suiteIcon?.(name, size) || '';
   const heading = (label, desc) => `<header class="acct-heading"><h1>${esc(label)}</h1><p>${esc(desc)}</p></header>`;
-  const mark = (app, small = false) => `<span aria-hidden="true" class="acct-mark acct-mark-${app.style}${small?' acct-mark-sm':''}">${esc(app.mark)}</span>`;
+  const mark = (app, small = false) => `<span aria-hidden="true" class="acct-mark acct-mark-${app.style}${small?' acct-mark-sm':''}">${glyph(app.icon,small ? 20 : 27) || esc(app.mark)}</span>`;
   const jump = (label, page, className = 'acct-text-link') => `<button type="button" class="${className}" data-action="NAV" data-area="account" data-page="${page}">${esc(label)}${glyph('chevron-right',15)}</button>`;
   const people = () => '林知夏';
   let profiles = new Map();
@@ -150,13 +151,14 @@ window.reviewAccount = (() => {
   function loginPage() {
     const remember = state.actor === 'admin' ? '' :
       `<label class="check"><input type="checkbox" name="remember" ${state.remember ? 'checked' : ''}>保持登录</label>`;
-    return `<div class="acct-auth acct-login"><header><h1>登录账号</h1><p>${state.authRequest ? '继续前往云帆工作台。' : '访问你的 JAuth Hub 账号。'}</p></header>` +
+    return `<article class="acct-auth acct-login"><div class="acct-login-photo" aria-hidden="true"><img src="${atriumArt}" alt=""></div>
+      <div class="acct-login-form"><header><h1>登录账号</h1><p>${state.authRequest ? '继续前往云帆工作台。' : '访问你的 JAuth Hub 账号。'}</p></header>` +
       form('login', field('login', '账号', sampleId()) +
         field('password', '密码', profile().password, 'password') +
         `<div class="acct-login-options">${remember}${button('忘记密码？', 'FORGOT')}</div>` + submit('登录')) +
       providerButtons() + `
        ${state.localSignup ? '<p class="acct-signup">还没有本系统账号？' + navButton('注册账号', 'register', 'auth') + '</p>' : ''}
-       <small class="acct-preview-note">预览环境，请使用预填的示例账号和密码。</small></div>`;
+       <small class="acct-preview-note">预览环境，请使用预填的示例账号和密码。</small></div></article>`;
   }
 
   const bindingKey = source => source.kind === 'OIDC' ? source.id : source.kind;
@@ -322,24 +324,28 @@ window.reviewAccount = (() => {
     const records = grants();
     const methods = loginSources().filter(source => state.bindings.includes(bindingKey(source))).map(source => source.name);
     if (state.passwordUsable) methods.unshift('密码');
-    const securityTitle = state.mfaEnrolled ? '双重验证已开启' : '开启双重验证';
+    const securityTitle = state.mfaEnrolled ? '双重验证已开启' : '双重验证待开启';
     const securityCopy = state.mfaEnrolled ? (profile().codes.size ? '使用密码或第三方账号登录后，还需验证你的身份。' : '验证器已启用，建议补充一次性恢复码。') : '用验证器为你的登录添加第二步身份检查。';
-    const shortcut = (pageName, icon, value, label, detail) =>
+    const shortcut = (pageName, icon, label, detail, value) =>
       `<button type="button" data-action="NAV" data-page="${pageName}" data-area="account" class="acct-summary">
-        <span class="acct-summary-icon">${glyph(icon,20)}</span><span><small>${label}</small><strong>${value}</strong><em>${esc(detail)}</em></span>${glyph('chevron-right',16)}</button>`;
-    return `<div class="acct-workspace">${heading('账号概览', '管理你的登录、安全与应用授权。')}
-      <div class="acct-dashboard-top">
-        <section class="acct-security-card"><div class="acct-security-copy"><span class="acct-kicker">${glyph('shield',16)}账号保护</span>
-          <h2>${securityTitle}</h2><p>${securityCopy}</p>${jump(state.mfaEnrolled?'安全设置':'设置验证器',state.mfaEnrolled?'security':'totp','acct-hero-link')}</div>
-          <img class="acct-security-art" src="review-security-art.webp" alt=""></section>
-        <div class="acct-quick">
-          ${shortcut('connections','key',methods.length+' 种','登录方式',methods.join('、') || '暂无绑定')}
-          ${shortcut('sessions','monitor',state.sessionCount+' 台','登录设备',state.sessionCount>1?'包含当前设备及其他会话':'当前浏览器')}</div></div>
+        <span class="acct-summary-icon">${glyph(icon,21)}</span><span class="acct-summary-copy"><strong>${label}</strong><small>${esc(detail)}</small></span>
+        <span class="acct-summary-value">${value}</span>${glyph('chevron-right',15)}</button>`;
+    const displayName = state.displayName || (state.createdAccounts ? '' : people());
+    return `<div class="acct-workspace acct-home">
+      <header class="acct-security-card"><img class="acct-security-art" src="${atriumArt}" alt="">
+        <div class="acct-security-copy"><h1>${displayName ? esc(displayName) + '的账号' : '我的账号'}</h1>
+          <p class="acct-security-status">${glyph(state.mfaEnrolled?'shield-check':'shield',17)}${securityTitle}</p>
+          <p class="acct-security-description">${securityCopy}</p>
+          ${jump(state.mfaEnrolled?'安全设置':'设置验证器',state.mfaEnrolled?'security':'totp','acct-hero-link')}</div></header>
       <div class="acct-dashboard-bottom">
         <section class="acct-panel"><div class="acct-panel-head"><h2>已授权应用 <span>${records.length}</span></h2>${jump('查看全部','applications')}</div>
           ${records.length ? records.slice(0,3).map(app => appRow(app,true)).join('') : '<p class="acct-none">尚未授权任何应用。</p>'}</section>
-        <section class="acct-panel"><div class="acct-panel-head"><h2>最近活动</h2></div>${timeline()}</section>
-      </div></div>`;
+        <section class="acct-panel acct-quick"><div class="acct-panel-head"><h2>登录与安全</h2></div>
+          ${shortcut('connections','key-round','登录方式',methods.join('、') || '暂无绑定',methods.length+' 种')}
+          ${shortcut('sessions','monitor-smartphone','登录设备',state.sessionCount>1?'当前设备及其他会话':'当前浏览器',state.sessionCount+' 台')}</section>
+      </div>
+      <section class="acct-panel acct-recent"><div class="acct-panel-head"><h2>最近活动</h2></div>${timeline()}</section>
+    </div>`;
   }
 
   function timeline() {

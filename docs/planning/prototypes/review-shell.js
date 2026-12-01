@@ -52,6 +52,20 @@
       (state.page===page?' aria-current="page"':'')+'>'+icon(glyph,18)+'<span>'+text+'</span></button>').join("")+'</div>').join("");
   }
 
+  const topPages={
+    account:["overview","security","applications","connections","sessions"],
+    developer:["apps","create"],
+    admin:["overview","users","admin-apps","providers","audit"]
+  };
+  function topNavigation(area) {
+    const compact={overview:"概览",applications:"授权应用",security:"登录与安全",connections:"身份绑定",sessions:"登录设备",providers:"登录方式"};
+    return (topPages[area]||[]).map(page=>{
+      const item=helper(area,page);
+      const active=state.area===area && activeParent(area,state.page)===page;
+      return '<button type="button" data-action="NAV" data-area="'+area+'" data-page="'+page+'"'+(active?' aria-current="true"':'')+'>'+esc(compact[page]||item[1])+'</button>';
+    }).join("");
+  }
+
   const listPages = new Set(["applications","apps","users","audit","providers","admin-apps","sessions"]);
   let previewList = {key:"",mode:"ready"}, previousKey="", applyingHistory=false;
   const resetExtras = () => { window.reviewAccount?.reset?.();window.reviewAdmin?.reset?.();previewList={key:"",mode:"ready"}; };
@@ -101,7 +115,7 @@
   function fillProfile(){
     const [name,role]=roleProfiles[state.actor]||roleProfiles.member;
     $("profile-body").innerHTML='<div class="person-card"><span class="suite-avatar">'+esc(name[0])+'</span><div><strong>'+esc(name)+'</strong><small>'+esc(role)+'</small></div></div>'+
-       '<button data-destination="account/security">'+icon("shield-check")+'登录与安全</button><button data-action="LOGOUT">'+icon("log-out")+'退出当前账号</button>';
+       '<button data-destination="account/security">'+icon("shield-check")+'登录与安全</button><button data-action="LOGOUT">'+icon("log-out")+'退出当前账号</button><hr><button data-open-preview>'+icon("sliders-horizontal")+'预览身份与场景</button>';
   }
   function fillWorkspaces(){
     $("workspace-body").innerHTML=Object.entries(workspaces).filter(([area])=>area!=="auth" && allowable(area)).map(([area,w])=>
@@ -136,11 +150,14 @@
       if(mark && mark!=="J"){el.textContent=mark;} else if(!el.querySelector("i")) el.innerHTML='<i></i><i></i>';
     });
     const color=brand?.color;
-    if(color && /^#[0-9a-f]{6}$/i.test(color) && !["#126458","#146357"].includes(color.toLowerCase())) document.documentElement.style.setProperty("--brand",color);
+    if(color && /^#[0-9a-f]{6}$/i.test(color)) document.documentElement.style.setProperty("--brand",color);
     else document.documentElement.style.removeProperty("--brand");
-    $("workspace-name").textContent=w.label;$("workspace-type").textContent=w.kind;$("workspace-glyph").innerHTML=icon(w.icon,18);
+    $("workspace-name").textContent=w.label;
+    document.querySelector(".foot-brand").textContent=brand?.name||"JAuth Hub";
     $("crumb-home").textContent=w.label;$("crumb-now").textContent=isAuthorizedPage()?pageName(state.area,state.page):"访问受限";
-    $("sidebar").innerHTML=navigation(navArea);$("mobile-links").innerHTML=$("sidebar").innerHTML;
+    $("sidebar").innerHTML=topNavigation(navArea);$("mobile-links").innerHTML=navigation(navArea);
+    const locationBar=document.querySelector(".site-location");
+    locationBar.hidden=state.area==="auth"||state.page===w.home;
     $("open-profile").textContent=(roleProfiles[state.actor]||roleProfiles.member)[0][0];
     $("open-profile").hidden=!AuthModel.known(state);
     document.title=pageName(state.area,state.page)+" · "+(brand?.name||"JAuth Hub");
@@ -152,13 +169,14 @@
   }
   renderProduct=renderVisuals;
 
-  $("open-review").onclick=openPreview;$("open-review-footer").onclick=openPreview;
+  $("open-review").onclick=openPreview;
   $("close-review").onclick=()=>panel.close();
   $("switch-workspace").onclick=()=>showDialog($("suite-workspaces"));
   $("open-profile").onclick=()=>showDialog($("suite-profile"));
   $("open-nav").onclick=()=>showDialog($("suite-nav"));
   $("open-search").onclick=openSearch;
   $("crumb-home").onclick=()=>{const area=isAuthorizedPage()?state.area:(AuthModel.known(state)?"account":"auth");dispatch({type:"NAV",area,page:workspaces[area].home});};
+  $("brand-home").onclick=()=>$("crumb-home").click();
   $("command-input").oninput=event=>search(event.target.value);
   $("command-input").onkeydown=event=>{
     if(event.key==="ArrowDown"){event.preventDefault();$("command-results").querySelector("button")?.focus();}

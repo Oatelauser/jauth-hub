@@ -12,25 +12,28 @@
 <body>
 <div class="wrap suite-shell">
   <a class="skip" href="#content">跳到主要内容</a>
-  <aside class="suite-rail" aria-label="工作区侧栏">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><strong>JAuth Hub</strong></div>
-    <button class="suite-switch" id="switch-workspace" type="button" aria-haspopup="dialog"><span class="switch-glyph" id="workspace-glyph"></span><span class="switch-copy"><strong id="workspace-name">账号中心</strong><small id="workspace-type">个人工作区</small></span><span data-icon="chevrons-up-down"></span></button>
-    <nav id="sidebar" aria-label="工作区导航"></nav>
-    <div class="rail-bottom"><button type="button" id="open-review-footer"><span data-icon="sliders-horizontal"></span>预览与场景</button><div class="rail-foot"><span class="rail-presence"></span>离线交互原型</div></div>
-  </aside>
   <header class="suite-top">
-    <button type="button" class="icon-btn mobile-nav" id="open-nav" aria-label="打开导航" aria-haspopup="dialog"><span data-icon="menu"></span></button>
-    <nav class="suite-crumb" aria-label="面包屑"><span data-icon="panels-top-left"></span><button type="button" id="crumb-home">账号中心</button><span class="slash" aria-hidden="true">/</span><strong id="crumb-now">概览</strong></nav>
-    <div class="suite-tools"><button class="suite-search" type="button" id="open-search" aria-haspopup="dialog"><span data-icon="search"></span><span>搜索页面</span><kbd>Ctrl K</kbd></button><button type="button" id="open-review" class="profile-switch" aria-haspopup="dialog"><span data-icon="users"></span><span>预览身份</span></button><button class="suite-avatar" type="button" id="open-profile" aria-label="当前账号和退出登录" aria-haspopup="dialog">林</button></div>
+    <div class="mast">
+      <button type="button" id="brand-home" class="brand" aria-label="返回当前工作区首页"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><strong>JAuth Hub</strong></button>
+      <button class="suite-switch" id="switch-workspace" type="button" aria-haspopup="dialog"><strong id="workspace-name">账号中心</strong><span data-icon="chevron-down"></span></button>
+      <nav class="main-links" id="sidebar" aria-label="工作区常用页面"></nav>
+      <div class="suite-tools">
+        <button type="button" class="icon-btn mobile-nav" id="open-nav" aria-label="全部页面" title="全部页面" aria-haspopup="dialog"><span data-icon="menu"></span></button>
+        <button type="button" class="icon-btn suite-search" id="open-search" aria-label="搜索页面" title="搜索页面 (Ctrl / ⌘ + K)" aria-haspopup="dialog"><span data-icon="search"></span></button>
+        <button class="suite-avatar" type="button" id="open-profile" aria-label="当前账号和退出登录" aria-haspopup="dialog">林</button>
+      </div>
+    </div>
   </header>
-  <section id="auth-context" class="suite-auth-context"><div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><strong>JAuth Hub</strong></div><div class="auth-target"><span class="auth-client" data-icon="layers-3"></span><small>正在登录</small><strong>云帆工作台</strong></div></section>
+  <div class="site-location"><nav class="suite-crumb" aria-label="当前位置"><button type="button" id="crumb-home">账号中心</button><span aria-hidden="true">/</span><strong id="crumb-now">概览</strong></nav></div>
+  <section id="auth-context" class="suite-auth-context"><span class="auth-target"><span aria-hidden="true" data-icon="layers-3"></span>正在访问<strong>云帆工作台</strong></span></section>
   <main id="content" tabindex="-1" class="content" aria-label="当前页面"></main>
+  <footer class="site-foot"><span class="foot-brand">JAuth Hub</span><button type="button" id="open-review" aria-haspopup="dialog"><span data-icon="sliders-horizontal"></span>预览身份与场景</button></footer>
   <nav id="areas" hidden aria-label="工作区"></nav>
   <dialog id="suite-nav" class="suite-drawer" aria-label="工作区导航"><div class="dialog-heading"><strong>导航</strong><button type="button" data-close="suite-nav" aria-label="关闭导航"><span data-icon="x"></span></button></div><div id="mobile-links"></div></dialog>
   <dialog id="suite-search-dialog" class="suite-command" aria-labelledby="search-label"><div class="dialog-heading"><h2 id="search-label">搜索可用页面</h2><button type="button" data-close="suite-search-dialog" aria-label="关闭搜索"><span data-icon="x"></span></button></div><label class="command-input"><span data-icon="search"></span><input id="command-input" type="search" placeholder="输入页面、功能或路径" aria-label="搜索页面、功能或路径" autocomplete="off"></label><div id="command-results" class="command-results"></div></dialog>
   <dialog id="suite-profile" class="suite-pop" aria-labelledby="profile-name"><div class="dialog-heading"><h2 id="profile-name">当前账号</h2><button type="button" data-close="suite-profile" aria-label="关闭账号菜单"><span data-icon="x"></span></button></div><div id="profile-body"></div></dialog>
   <dialog id="suite-workspaces" class="suite-pop" aria-labelledby="spaces-label"><div class="dialog-heading"><h2 id="spaces-label">工作区</h2><button type="button" data-close="suite-workspaces" aria-label="关闭工作区"><span data-icon="x"></span></button></div><div id="workspace-body"></div></dialog>
-  <dialog id="review-panel" aria-labelledby="review-title"><header class="drawer-head"><div><h2 id="review-title">角色与场景</h2><p>选择演示身份，或按步骤检查一个流程。切换样本会重置本轮演示。</p></div><button type="button" id="close-review">关闭</button></header>
+  <dialog id="review-panel" aria-labelledby="review-title"><header class="drawer-head"><div><h2 id="review-title">角色与场景</h2><p>选择演示身份，或按步骤检查一个流程。切换样本会重置身份数据，登录方式配置仍可继续预览。</p></div><button type="button" id="close-review">关闭</button></header>
     <div class="field"><label for="review-list-state">当前列表的演示状态</label><select id="review-list-state"><option value="ready">正常数据</option><option value="loading">加载中</option><option value="empty">空列表</option><option value="error">读取失败</option><option value="unauthorized">无权限</option></select></div><div class="quick-samples"><button type="button" data-sample="login">登录与授权</button><button type="button" data-sample="member">普通用户</button><button type="button" data-sample="developer">开发者</button><button type="button" data-sample="admin">管理员</button></div>  <section class="lab" aria-label="原型控制台">
     <div class="lab-head"><strong>原型控制台</strong><div><span class="badge">这里只设置演示条件</span> <button id="reset" class="subtle" type="button">重置全部</button></div></div>
     <div class="lab-body"><details class="diagnostics"><summary>查看演示状态及测试条件</summary><div class="lab-grid"><div><h3>当前完整状态</h3><div id="state" class="state-grid"></div></div><div><h3>自由探索 · 样本与策略</h3><div id="controls" class="lab-controls"></div><div id="freeplay" class="button-row"></div><details><summary>查看本次模拟事件记录</summary><ol id="events" class="log"></ol></details></div></div>

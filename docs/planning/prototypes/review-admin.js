@@ -1,9 +1,9 @@
 /* Interactive administration fixtures for the offline design review. */
 window.reviewAdmin = (() => {
   const audiences = ['workspace-api', 'reports-api'];
-  const palette = { '#304BD9': '钴蓝', '#126458':'青绿', '#2259AA': '深蓝', '#713D84': '梅紫' };
+  const palette = { '#173F35': '松绿', '#304BD9': '钴蓝', '#126458':'青绿', '#2259AA': '深蓝', '#713D84': '梅紫' };
   const marks = { 'J': 'J 字标', '◆': '菱形', '●': '圆形', '▲': '三角形' };
-  const baseBrand = { name: 'JAuth Hub', mark: 'J', color: '#304BD9' };
+  const baseBrand = { name: 'JAuth Hub', mark: 'J', color: '#173F35' };
   const platformUrls = { GitHub:'https://github.com', Google:'https://accounts.google.com' };
   const oidcIssuers = [
     ['https://id.example.invalid', '公开演示身份提供方'],
@@ -131,13 +131,14 @@ window.reviewAdmin = (() => {
     const f = model(s).filters.apps;
     const rows = s.apps.map((_, i) => [i,appAt(s,i)]).filter(([i,a]) => (!f.kind || f.kind === a.type || (f.kind === 'disabled' && a.review.stage !== 'active'))
       && includesTerm(f.q,[a.name, a.purpose, a.review.aud,clientId(i)]));
-    return head('应用工作台','管理你拥有的 OAuth 应用及其授权配置。',primaryNav('创建应用','create','developer'))
-      + `<section class="ops-panel">${panelHeader('已接入应用',s.apps.length,`<span class="ops-cap">配额 ${s.apps.length} / ${s.quota}</span>`)}
+    return head('我的应用','管理你拥有的 OAuth 应用及其授权配置。',primaryNav('创建应用','create','developer'))
+      + `<section class="ops-library">${panelHeader('已接入应用',s.apps.length,`<span class="ops-cap">配额 ${s.apps.length} / ${s.quota}</span>`)}
       ${filterBar(s,'apps','搜索应用名称、Client ID 或受众',[['','全部类型与状态'],['confidential','机密客户端'],['public','公开客户端'],['disabled','已停用']])}
-      ${rows.length ? `<div class="ops-grid ops-app-grid ops-cols" aria-hidden="true"><span>应用 / 用途</span><span>客户端类型</span><span>资源受众</span><span>状态</span><span></span></div>` + rows.map(([i,a]) =>
-        `<div class="ops-grid ops-app-grid ops-record"><div class="ops-object-name">${appIcon(a)}<div><button class="ops-name" data-admin-review="detail" data-ref="${i}">${esc(a.name)}</button><small>${esc(a.purpose || '业务系统接入')}</small></div></div>
-        <span class="ops-cell" data-title="客户端类型">${appType(a)}</span><span class="ops-cell" data-title="资源受众"><code>${esc(a.review.aud)}</code></span>
-        <span class="ops-cell" data-title="状态">${stagePill(a.review)}</span><span class="ops-row-end">${actionLink('管理','detail',i)}</span></div>`).join('') : emptyList()}</section>`;
+      ${rows.length ? '<div class="ops-library-grid">' + rows.map(([i,a]) =>
+        `<article class="ops-app-entry"><header>${appIcon(a)}${stagePill(a.review)}</header>
+          <h3><button class="ops-name" data-admin-review="detail" data-ref="${i}">${esc(a.name)}</button></h3><p>${esc(a.purpose || '业务系统接入')}</p>
+          <dl><dt>客户端类型</dt><dd>${appType(a)}</dd><dt>资源受众</dt><dd><code>${esc(a.review.aud)}</code></dd></dl>
+          <div class="ops-app-footer">${actionLink('管理应用','detail',i)}</div></article>`).join('') + '</div>' : emptyList()}</section>`;
   }
 
   function appForm(s, editing) {
