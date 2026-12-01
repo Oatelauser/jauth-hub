@@ -1,6 +1,6 @@
 # OAuth 2.1 / OIDC 重新实现：规划入口
 
-更新日期：2026-11-29。
+更新日期：2026-12-01。
 
 唯一正式决策地图：[认证基础设施重新实现：OAuth 2.1 / OIDC 产品与架构决策地图](https://github.com/Oatelauser/jauth-hub/issues/1)。已解决事项的详细答案只保存在各研究/决策票的 resolution comment；本地文件提供页面候选和检索入口，不复制票据结论。
 
@@ -10,4 +10,4 @@
 - [核心前端页面候选](frontend-pages.md)
 - [领域词汇表](../../GLOSSARY.md)
 
-当前是产品与安全决策阶段，实时进度以正式地图为准，尚未实现产品。最后技术票保留给用户指定的第三方库、本地demo和实现细节。研究分支为独立资料资产，不开PR、不合并到实现分支。旧远端main与代码历史保留。
+当前是产品与安全决策阶段，实时进度以正式地图为准，尚未实现产品。[最后技术收口：公共库适配与实现细节](https://github.com/Oatelauser/jauth-hub/issues/11)按模块评估用户提供的 [spring-plus-framework](https://github.com/Oatelauser/spring-plus-framework/tree/v1.1.0) 及其 Maven Central 发行物。用户已确认没有本地授权服务器 demo。研究分支为独立资料资产，不开PR、不合并到实现分支。旧远端main与代码历史保留。
