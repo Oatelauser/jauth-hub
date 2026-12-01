@@ -1,8 +1,8 @@
 # 首版交付与验收契约
 
-2026-12-01 定稿。[确定可发布的验收标准、部署责任与质量门禁](https://github.com/Oatelauser/jauth-hub/issues/10)
+2026-12-01 定稿。2026-12-02 调整后端交付范围为 Java 25 JVM，取代此前的 JVM 与 Native Image 双模式。[确定可发布的验收标准、部署责任与质量门禁](https://github.com/Oatelauser/jauth-hub/issues/10)
 
-本契约记录已确认的十二项交付决定。前九项规定产物、部署矩阵和运营数据边界，最后三项确定 Git 发布主线、放行标准和生产运维分工。[阶段性决定](https://github.com/Oatelauser/jauth-hub/issues/10#issuecomment-7257602428)
+本契约记录产物、部署矩阵、运营数据、Git 发布主线、放行标准和生产运维分工。[阶段性决定](https://github.com/Oatelauser/jauth-hub/issues/10#issuecomment-7257602428)
 
 ## 已确认产物与平台
 
@@ -11,13 +11,12 @@
 | 源码与 Release | 独立认证中心、部署及接入示例 | 对应提交、版本说明、构建命令、产物校验值与消费者运行记录 |
 | JVM 后端 | Java 25 可运行 JAR，Linux x86_64 生产验收 | 从发布包启动并执行协议及安全流程 |
 | 独立前端 | 独立源码、构建与静态包；同一来源入口默认部署 | 与同版本后端的真实端到端流程，不以HTML原型代替 |
-| Native 后端 | Linux x86_64 原生二进制 | 真正运行二进制完成关键流程，不仅 native compile 成功 |
 | 容器 | 可发布镜像及配置说明 | 明确镜像仓库、tag/digest、CPU架构和运行基础，拉取启动验证 |
 | 单实例 | 可独立运行的认证服务 | 完整基础行为与故障拒绝验证 |
 | 双实例 | 至少两个认证实例共享持久状态 | 跨节点会话、刷新原子性和撤销一致性，不能仅测粘性会话 |
 | 后续公共库 | 嵌入模式/Starter 的 Maven Central 发布 | 后续独立版本验证，本次不承诺已发布可嵌入构件 |
 
-Windows/macOS 可作为 JVM 开发环境；未承诺其原生二进制或 Linux ARM64 首发支持。具体发行版、libc、基础镜像、GraalVM/JDK、Boot/Security及插件版本最后技术票冻结。Native不是跨平台通用可执行文件。
+Windows 与 macOS 可用于 JVM 开发。首版生产验收环境为 Ubuntu 24.04 LTS x86_64 与 Java 25。JDK 维护版本和构建、运行镜像的摘要在发布候选清单中记录。
 
 ## 数据库、会话与密钥的部署验收
 
@@ -29,7 +28,7 @@ Windows/macOS 可作为 JVM 开发环境；未承诺其原生二进制或 Linux 
 | Flyway 版本化迁移 | 两种数据库分别演练初始化、升级和失败恢复。单机允许启动时迁移，多实例先统一迁移成功再放行新版本。 |
 | 挂载生产密钥文件 | 核对文件访问权限、重启前后的验签连续性，并用同一组密钥验证不同实例间的签发与轮转。 |
 
-单机原地重启与更换数据库是不同操作。将 H2 改配到 PostgreSQL 时，已有数据的迁移须单独安排。上述矩阵应用于首版 JVM 和 Linux x86_64 Native 两种发行形态。[Redis 会话选项](https://github.com/Oatelauser/jauth-hub/issues/11#issuecomment-7315320814) · [数据库、迁移及密钥交付决定](https://github.com/Oatelauser/jauth-hub/issues/11#issuecomment-7315343022)
+单机原地重启与更换数据库是不同操作。将 H2 改配到 PostgreSQL 时，已有数据的迁移须单独安排。上述矩阵应用于首版 JVM 可运行 JAR 和容器镜像。[Redis 会话选项](https://github.com/Oatelauser/jauth-hub/issues/11#issuecomment-7315320814) · [数据库、迁移及密钥交付决定](https://github.com/Oatelauser/jauth-hub/issues/11#issuecomment-7315343022)
 
 ## 原有安全承诺对应的验证
 
@@ -50,7 +49,7 @@ Windows/macOS 可作为 JVM 开发环境；未承诺其原生二进制或 Linux 
 
 精确测试框架、外部模拟方式、时间控制、命令及全矩阵最后技术票冻结。真实提供方凭据不得进入源码、CI日志或公开报告；凭据不可用时应明确列“未验证”，不能把mock记为真实接入成功。
 
-Native运行验证必须覆盖镜像构建后新增/修改注册客户端及已支持provider配置的路径、TLS/证书、加密、序列化、外置密钥和重启。配置数据变化与Spring Bean拓扑变化不同，不能把构建期未包含的插件/Bean承诺为运行期自动出现。
+使用发行产物验收运行时新增和修改接入客户端、配置受支持的上游登录提供方、TLS 证书校验、加密、会话恢复和挂载密钥重启后的验签连续性。
 
 ## 运营与数据生命周期
 
@@ -76,23 +75,23 @@ Native运行验证必须覆盖镜像构建后新增/修改注册客户端及已�
 
 原手册的 PMD 6/P3C 配方拒绝 Java 25 源级。已选用 PMD 7 与社区迁移包，将九组规则逐项映射，并从最终手册配置验证正常、违规及无法解析的输入。发布前使用真实产品依赖再执行全量检查。[工具验证记录](java25-quality-probe.md)不能把运行在JDK25上等同于能分析Java25源码。Spotless/字节码安全分析工具也需校验其实际版本兼容性。
 
-发布流程沿用版本范围冻结、文档/CHANGELOG随功能更新、全量评审、测试与CI通过后打不可移动的annotated tag。对于全新实现，不得把旧jauth代码作为参照臂；参照由协议标准、独立客户端以及相同验收集在JVM与Native运行的行为组成。新版本才开始建立自身兼容性基线，不伪造已有发布基线。
+发布流程沿用版本范围冻结、文档/CHANGELOG随功能更新、全量评审、测试与CI通过后打不可移动的annotated tag。全新实现以协议标准、独立客户端和 JVM 发行产物的验收行为作为依据。从首个发行版开始建立兼容性基线。
 
 CI与发布包须留存提交、工具链/依赖、环境、实际命令、测试报告、产物校验值及镜像digest。外部审计库不可用不算检查通过；可离线构建与审计数据新鲜度是不同约束。
 
 ## 首版发布与生产运维
 
 - 在现有 GitHub 仓库使用新实现的独立主线。首个 0.x 版本验收通过后将该主线设为默认分支，保留旧 main 完整历史。实施计划确定可用的版本号和分支名。
-- 对同一候选版本核对真实 GitHub 与 Google 登录、JVM 与 Native 关键流程、双实例并发撤销、浏览器端到端和备份恢复记录。任一必需项缺少证据时保持待发布状态。随版本公布实测性能，写清硬件、拓扑、数据规模、负载、延迟分位和错误率，使部署方能判断适用范围。
+- 对同一候选版本核对真实 GitHub 与 Google 登录、JVM 发行产物的关键流程、双实例并发撤销、浏览器端到端和备份恢复记录。任一必需项缺少证据时保持待发布状态。随版本公布实测性能，写清硬件、拓扑、数据规模、负载、延迟分位和错误率，使部署方能判断适用范围。
 - 项目交付健康检查、指标、脱敏审计、告警建议及升级、备份、恢复和密钥泄露处置手册。处置手册覆盖停用与恢复的责任人、受影响接入方的通知途径及会话处置。部署方负责 TLS、数据库、密钥与备份保管、监控告警和事故响应。上线前记录备份频率、保留期、可接受的数据丢失窗口（RPO）与恢复时间（RTO），用恢复演练实测值核对目标。
 - 内网交付离线可取得的运行材料和本地登录、受控恢复路径。部署手册写明 GitHub、Google 登录所需的网络连通条件。
 
 升级演练应记录起止版本、数据迁移、签名密钥和撤销状态的连续性，以及中途失败后的恢复结果。首版用空库验证初始化，对包内迁移使用受控样本。后续有自身已发布版本后，用上一受支持版本的数据演练升级。涉及不可逆数据变更时，在切换前明确可回退的程序版本、数据库恢复点和恢复后安全核对步骤。
 
-Java 25 规约可行配置及其覆盖边界已在最后技术票记录。嵌入阶段启动 Maven Central 发布时，再核对当时的 Portal、坐标及签名要求。[Java 25 与 Native 核验](https://github.com/Oatelauser/jauth-hub/blob/e3bd2753e1b084f46378ad47f87def83181f1b47/docs/research/delivery-gate-compatibility.md) · [发布渠道核验](https://github.com/Oatelauser/jauth-hub/blob/e3bd2753e1b084f46378ad47f87def83181f1b47/docs/research/publishing-current-constraints.md)
+Java 25 规约可行配置及其覆盖边界已在最后技术票记录。嵌入阶段启动 Maven Central 发布时，再核对当时的 Portal、坐标及签名要求。[Java 25 构建工具预验](https://github.com/Oatelauser/jauth-hub/blob/e3bd2753e1b084f46378ad47f87def83181f1b47/docs/research/delivery-gate-compatibility.md) · [发布渠道核验](https://github.com/Oatelauser/jauth-hub/blob/e3bd2753e1b084f46378ad47f87def83181f1b47/docs/research/publishing-current-constraints.md)
 
 ## UI审核与尚未完成
 
-用户在全部10张决策完成后亲自进行[最终UI原型审核](https://github.com/Oatelauser/jauth-hub/issues/12)，该审核通过才可视为UI方向获准。内部流程草稿与代理检查均不替代它；产品前端落地后仍需真实桌面/手机、键盘/读屏、错误状态端到端验证。
+用户已在全部十张决策完成后亲自批准第三版界面。产品前端落地后，需在桌面和手机验证真实业务流程，覆盖键盘、读屏和错误状态。[第三版原型审核](https://github.com/Oatelauser/jauth-hub/issues/12) · [第三版交互原型](https://github.com/Oatelauser/jauth-hub/blob/724b62fa003341e99a56d6d1e191b97ae691c18c/docs/planning/prototypes/jauth-ui-review.html)
 
-此文仅是规划。首发覆盖 PostgreSQL、嵌入式 H2 及 Vue 3 / TypeScript / Vite 独立前端。其余技术细节由[最后技术票](https://github.com/Oatelauser/jauth-hub/issues/11)继续细化。未运行Java构建、质量门禁、Native编译、并发/恢复/性能或真实第三方测试；未创建产品Release、生产服务或Maven Central构件。
+首发覆盖 PostgreSQL、嵌入式 H2 及 Vue 3 / TypeScript / Vite 独立前端。技术落地按[首版技术实施契约](technical-implementation-contract.md)进行。Java 构建、质量门禁、并发、恢复、性能和真实第三方登录均需以开发阶段的实测记录验收。
