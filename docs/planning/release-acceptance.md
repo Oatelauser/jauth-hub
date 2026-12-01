@@ -19,6 +19,18 @@
 
 Windows/macOS 可作为 JVM 开发环境；未承诺其原生二进制或 Linux ARM64 首发支持。具体发行版、libc、基础镜像、GraalVM/JDK、Boot/Security及插件版本最后技术票冻结。Native不是跨平台通用可执行文件。
 
+## 数据库、会话与密钥的部署验收
+
+| 部署选择 | 必验场景 |
+|---|---|
+| 单实例默认 H2 文件库 | 配置持久化数据目录，验证重启保留账号、授权记录与 JDBC 会话，并演练备份恢复。 |
+| 配置 PostgreSQL | 验证单、双实例；连接不可用时就绪检查失败，防止切到空的 H2 库。在一台撤销后，由另一台读取最新状态。 |
+| 默认 JDBC 会话，可显式启用 Redis | 两种关系库都能单独运行；启用 Redis 的部署由 Redis 保存会话，账号、令牌与撤销仍使用所选数据库。验证 Redis 中断时依赖会话的操作安全失败，以及恢复后的行为。 |
+| Flyway 版本化迁移 | 两种数据库分别演练初始化、升级和失败恢复。单机允许启动时迁移，多实例先统一迁移成功再放行新版本。 |
+| 挂载生产密钥文件 | 核对文件访问权限、重启前后的验签连续性，并用同一组密钥验证不同实例间的签发与轮转。 |
+
+单机原地重启与更换数据库是不同操作。将 H2 改配到 PostgreSQL 时，已有数据的迁移须单独安排。上述矩阵应用于首版 JVM 和 Linux x86_64 Native 两种发行形态。[Redis 会话选项](https://github.com/Oatelauser/jauth-hub/issues/11#issuecomment-7315320814) · [数据库、迁移及密钥交付决定](https://github.com/Oatelauser/jauth-hub/issues/11#issuecomment-7315343022)
+
 ## 原有安全承诺对应的验证
 
 | 验证域 | 必须出现的实际场景 | 不足以证明完成的证据 |
@@ -83,4 +95,4 @@ CI与发布包须留存提交、工具链/依赖、环境、实际命令、测�
 
 用户在全部10张决策完成后亲自进行[最终UI原型审核](https://github.com/Oatelauser/jauth-hub/issues/12)，该审核通过才可视为UI方向获准。内部流程草稿与代理检查均不替代它；产品前端落地后仍需真实桌面/手机、键盘/读屏、错误状态端到端验证。
 
-此文仅是规划。尚未选择最终依赖/存储/前端框架，未运行Java构建、质量门禁、Native编译、并发/恢复/性能或真实第三方测试；未创建产品Release、生产服务或Maven Central构件。
+此文仅是规划。首发覆盖 PostgreSQL、嵌入式 H2 及 Vue 3 / TypeScript / Vite 独立前端。其余技术细节由[最后技术票](https://github.com/Oatelauser/jauth-hub/issues/11)继续细化。未运行Java构建、质量门禁、Native编译、并发/恢复/性能或真实第三方测试；未创建产品Release、生产服务或Maven Central构件。

@@ -1,10 +1,20 @@
 # 前端路由与交互状态草案
 
-更新日期：2026-11-29。所属票：[确认前后端分离的核心页面、路由与完整交互](https://github.com/Oatelauser/jauth-hub/issues/9)。
+更新日期：2026-12-01。所属票：[确认前后端分离的核心页面、路由与完整交互](https://github.com/Oatelauser/jauth-hub/issues/9)。
 
 本文将已确认产品规则转成页面与交互规划契约，不代表前端已经实现。四类入口、默认同域访问、开发者准入、上游配置、语言和品牌方向见[阶段性决定](https://github.com/Oatelauser/jauth-hub/issues/9#issuecomment-7255540893)，安全语义见[令牌与撤销最终结论](https://github.com/Oatelauser/jauth-hub/issues/8#issuecomment-7255166079)。
 
 按用户明确调整的顺序，本票只确定页面与交互规划、准备及归档原型草稿；全部10张决策完成后，由用户亲自进行[最终 UI 原型人工审核](https://github.com/Oatelauser/jauth-hub/issues/12)。当前内部检查不代表用户验收，具体视觉和最终原型可在该审核中调整。
+
+## 前端工程与规范来源
+
+Vue 3、TypeScript 和 Vite 用于四类入口共用的独立前端工程。构建产物可作为静态资源发布。首发语言为简体中文，文案键集中管理，预留英文扩展。[技术票记录](https://github.com/Oatelauser/jauth-hub/issues/11#issuecomment-7315198774)
+
+按用户提供的 `ai-front-spec` 工作树参考 `docs/rules/` 中的 `FRONTEND_CONVENTIONS.md`、`AI_COMPONENT_CATALOG.md`、`AI_FRONTEND_TASK.md` 和 `AI_ACCEPTANCE_EVIDENCE.md`。
+
+- 页面通过适配层把 API 返回的数据转换成展示模型。图标使用统一入口；组件通过语义化主题值使用品牌色和间距。
+- 已授权应用、会话和开发者应用列表分别展示加载、空、错误和无权限状态。例如撤销最后一项授权后显示空列表，读取失败时保留重试入口。
+- 原型审核时在桌面与手机走查登录、二次验证、同意与拒绝流程，检查焦点、长权限名和错误提示。开发联调时使用非生产账号，从页面验证成功、失败、权限拒绝和刷新后的服务端状态，脱敏后留存证据。
 
 ## 四类入口
 
