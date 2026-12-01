@@ -26,7 +26,7 @@
     account:{totp:"验证器设置", recovery:"恢复码", "delete-request":"删除申请", password:"更改密码", "grant-detail":"授权详情"},
     developer:{detail:"应用概览",configuration:"回调与权限",credentials:"应用凭据",integration:"接入配置"},
     admin:{"user-detail":"用户详情","account-recovery":"受控账号恢复"},
-    auth:{reset:"重置密码",verify:"验证联系邮箱"}
+    auth:{reset:"重置密码",verify:"验证联系邮箱",upstream:"第三方登录预览"}
   };
   const workspaceForRole = {login:"auth",member:"account",developer:"developer",admin:"admin"};
   const roleProfiles = {
@@ -118,10 +118,10 @@
     if(state.area==="auth") return;
     $("command-input").value=""; search("");showDialog($("suite-search-dialog"),$("command-input"));
   }
-  function selectSample(sample){
+  function selectSample(sample,loginPolicy={}){
     resetExtras(); scenarioIndex=0; stepIndex=0;
     const area=workspaceForRole[sample];
-    state = sample==="login" ? AuthModel.initial() :
+    state = sample==="login" ? Object.assign(AuthModel.initial(),loginPolicy) :
       AuthModel.reduce(AuthModel.initial(),{type:"FIXTURE",actor:sample,area,page:workspaces[area].home});
     render(); $("content").focus({preventScroll:true});
   }
@@ -177,6 +177,10 @@
     if(el.dataset.close){$(el.dataset.close)?.close();return;}
     if(el.hasAttribute("data-open-preview")){host?.close();openPreview();return;}
     if(el.dataset.destination){const [area,page]=el.dataset.destination.split("/");host?.close();dispatch({type:"NAV",area,page});$("content").focus({preventScroll:true});return;}
+    if(el.hasAttribute("data-provider-preview") && AuthModel.admin(state)){
+      const {localSignup,externalSignup,mailPolicy}=state;
+      selectSample("login",{localSignup,externalSignup,mailPolicy});return;
+    }
     if(el.dataset.sample){panel.close();selectSample(el.dataset.sample);return;}
     if(el.hasAttribute("data-review-read")){previewList.mode="ready";render();return;}
     if(el.hasAttribute("data-scene") || el.hasAttribute("data-restart") || el.id==="reset")resetExtras();

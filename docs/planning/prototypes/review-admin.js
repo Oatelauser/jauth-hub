@@ -4,12 +4,22 @@ window.reviewAdmin = (() => {
   const palette = { '#304BD9': '钴蓝', '#126458':'青绿', '#2259AA': '深蓝', '#713D84': '梅紫' };
   const marks = { 'J': 'J 字标', '◆': '菱形', '●': '圆形', '▲': '三角形' };
   const baseBrand = { name: 'JAuth Hub', mark: 'J', color: '#304BD9' };
-  const initialProvider = { name: 'GitHub', kind: 'GitHub', issuer: 'https://github.com', enabled: true, version: 1 };
+  const platformUrls = { GitHub:'https://github.com', Google:'https://accounts.google.com' };
   const oidcIssuers = [
     ['https://id.example.invalid', '公开演示身份提供方'],
     ['https://sso.corp.example.invalid', '企业 A · 部署方已放行，企业 CA 已配置'],
     ['https://unknown.corp.example.invalid', '企业 B · 内网地址未获部署方放行']
   ];
+
+  // Provider registrations belong to the deployment and survive switching the preview identity.
+  const registrations = [
+    { id:'github', name:'GitHub', kind:'GitHub', issuer:platformUrls.GitHub, clientId:'demo-github-client', enabled:true, version:1 },
+    { id:'xinghe-oidc', name:'星河身份目录', kind:'OIDC', issuer:oidcIssuers[0][0], clientId:'demo-xinghe-client', enabled:false, version:1 },
+    { id:'system-a', name:'系统 A', kind:'OIDC', issuer:'https://identity.corp.example.invalid', clientId:'demo-system-a', enabled:true, version:1, readonly:true }
+  ];
+  let nextOidc = 1;
+  const loginProviders = () => registrations.filter(p => p.enabled).map(({ id,name,kind }) => ({ id,name,kind }));
+  const callbackUrl = id => 'https://auth.example.invalid/login/oauth2/code/' + id;
 
   function model(s) {
     if (!s.reviewOperations) {
@@ -28,8 +38,7 @@ window.reviewAdmin = (() => {
         { id:'member-042', name:'周行', handle:'zhou.xing', status:'已停用', ownsApp:false, requested:false, developer:false, mfa:true }
       ];
       s.reviewOperations = {
-        selected: 0, brand: { ...baseBrand }, providers: [{ ...initialProvider },
-          { name:'星河身份目录', kind:'OIDC', issuer:oidcIssuers[0][0], enabled:false, version:1 }], providerEditor: null,
+        selected: 0, brand: { ...baseBrand }, providerEditor: null,
         pending: null, shown: null, auditType: '', keyword: '', day: '', reportScopeEnabled: true,
         users, userIndex:0, filters:{ apps:{q:'',kind:''},users:{q:'',kind:''},providers:{q:'',kind:''} },
         exportOwner:'林小满', managedIndex:null,
@@ -38,7 +47,7 @@ window.reviewAdmin = (() => {
           { time:'2026-12-01 09:46', kind:'应用', who:'部署管理员', what:'停用映山发布台并撤销旧凭据' },
           { time:'2026-12-01 09:18', kind:'配置', who:'部署管理员', what:'通过 GitHub 登录连接检查' },
           { time:'2026-11-30 16:35', kind:'账号', who:'林小满', what:'提交账号删除申请' },
-          { time:'2026-11-30 14:07', kind:'配置', who:'部署管理员', what:'加载 Google 部署配置' }
+          { time:'2026-11-30 14:07', kind:'配置', who:'部署管理员', what:'加载系统 A 部署配置' }
         ]
       };
     }
@@ -211,45 +220,66 @@ window.reviewAdmin = (() => {
   function providers(s) {
     const d = model(s);
     if (d.providerEditor !== null) return providerEditor(s);
-    const all = providerRows(d), f = d.filters.providers;
+    const all = registrations, f = d.filters.providers;
     const matching = all.filter(p => includesTerm(f.q,[p.name,p.issuer,p.kind]) && (!f.kind || f.kind === (p.readonly ? 'deployed' : 'managed') || (f.kind === 'off' && !p.enabled)));
-    return head('登录提供方','管理第三方和企业身份来源。',control('新增可信 OIDC','provider-new','',true))
+    return head('登录提供方','管理第三方和企业身份来源。','<div class="ops-provider-actions"><button type="button" data-provider-preview>预览登录页</button>'+control('添加登录方式','provider-new','',true)+'</div>')
       + `<section class="ops-panel">${panelHeader('身份来源',all.length)}${filterBar(s,'providers','搜索名称或 Issuer',[['','全部来源'],['managed','网页维护'],['deployed','部署维护'],['off','已停用']])}
       ${matching.map(p => `<div class="ops-provider"><div class="ops-object-name"><span class="ops-app-icon ${p.readonly ? 'ops-mint' : 'ops-slate'}">${icon(p.kind === 'OIDC' ? 'network' : 'globe',19)}</span><div><strong>${esc(p.name)}</strong><small>${esc(p.issuer)}</small></div></div>
       <span class="ops-cell" data-title="配置来源">${p.readonly ? '部署维护 · 只读' : '网页维护'}</span>${pill(p.enabled ? '已启用' : '已停用',p.enabled ? 'positive' : 'quiet')}
-      ${actionLink(p.readonly ? '查看配置' : '编辑配置',p.readonly ? 'provider-read' : 'provider-edit',p.index)}</div>`).join('') || emptyList()}</section>`;
+      ${actionLink(p.readonly ? '查看配置' : '编辑配置',p.readonly ? 'provider-read' : 'provider-edit',p.id)}</div>`).join('') || emptyList()}</section>`;
   }
-  function providerRows(d) {
-    return [...d.providers.map((p,index) => ({ ...p,index })), { name:'Google',kind:'Google',issuer:'https://accounts.google.com',enabled:true,readonly:true,index:-1 }];
+  function newProvider(kind) {
+    return { mode:'new', kind, id:kind === 'OIDC' ? 'oidc-' + nextOidc : kind.toLowerCase(),
+      name:kind === 'OIDC' ? '企业 A' : kind, issuer:platformUrls[kind] || oidcIssuers[1][0],
+      clientId:'', secret:'replace', supplied:false, enabled:true };
   }
 
   function providerEditor(s) {
     const e = model(s).providerEditor;
-    if (e.mode === 'readonly') return head('Google 登录配置', '由部署方维护') + '<div class="card">'
-      + cardRow('Issuer', 'https://accounts.google.com') + cardRow('凭据来源', '外部密钥引用 · 已配置', badge('只读'))
-      + cardActions(control('返回提供方列表', 'provider-back')) + '</div>';
-    return head(e.mode === 'new' ? '新增可信 OIDC' : '编辑上游配置', '秘密字段仅显示配置状态，登记新身份来源后独立建立绑定。')
-      + `<section class="card">${field('显示名称', 'ar-provider-name', textInput('ar-provider-name', e.name, 48))}
-      ${e.mode === 'new' ? field('Issuer', 'ar-issuer', select('ar-issuer', oidcIssuers, e.issuer)) : cardRow('已绑定身份来源', e.issuer, badge('固定'))}
-      ${field('应用凭据', 'ar-secret-mode', select('ar-secret-mode', e.mode === 'new' ? [['replace','配置新凭据']] : [['keep','保留已配置凭据'],['replace','替换凭据']], e.secret))}
-      <label class="check"><input type="checkbox" id="ar-enabled" ${e.enabled ? 'checked' : ''}><span>启用此登录方式</span></label>
-      <small>企业内网 issuer 须由部署方放行，并通过 HTTPS 和受信任 CA 检查。</small>
-      ${e.checked ? note('连接检查已通过。保存时再次核对配置。') : ''}${feedback}
-      ${cardActions(control('检查连接', 'provider-test') + control('审核并保存', 'provider-save', '', true) + control('取消', 'provider-back'))}</section>`;
+    const source = e.kind === 'GitHub' ? '平台地址' : 'Issuer';
+    if (e.mode === 'readonly') return head(e.name + '登录配置', '由部署方维护') + '<div class="card">'
+      + cardRow(source,e.issuer) + cardRow('Client ID',e.clientId) + cardRow('回调地址',callbackUrl(e.id))
+      + cardRow('凭据来源','外部密钥引用 · 已配置',badge('只读'))
+      + cardActions(control('返回提供方列表','provider-back')) + '</div>';
+    const choosing = e.mode === 'new';
+    const kinds = ['Google','GitHub','OIDC'].map(kind => {
+      const unavailable = kind !== 'OIDC' && registrations.some(p => p.kind === kind);
+      const label = kind === 'OIDC' ? '可信 OIDC' : kind;
+      return `<option value="${kind}"${e.kind === kind ? ' selected' : ''}${unavailable ? ' disabled' : ''}>${label}${unavailable ? '（已配置）' : ''}</option>`;
+    }).join('');
+    const typeField = choosing ? field('提供方类型','ar-provider-kind','<select id="ar-provider-kind">'+kinds+'</select>') : cardRow('提供方类型',e.kind);
+    const issuerField = choosing && e.kind === 'OIDC' ? field(source,'ar-issuer',select('ar-issuer',oidcIssuers,e.issuer)) : cardRow(source,e.issuer);
+    const hint = e.supplied ? '已接收演示凭据。可留空继续。' : choosing ? '仅使用虚构的演示凭据。' : '已有凭据已配置，留空保留。';
+    return head(choosing ? '添加登录方式' : '编辑登录方式','配置上游应用后，用户可以在登录页选择已启用的方式。')
+      + `<section class="card">${typeField}
+      ${field('登录按钮名称','ar-provider-name',textInput('ar-provider-name',e.name,48))}${issuerField}
+      ${cardRow('登记到上游的回调地址',callbackUrl(e.id))}
+      ${field('Client ID','ar-client-id',textInput('ar-client-id',e.clientId,240))}
+      ${field('Client Secret','ar-provider-secret','<input type="password" id="ar-provider-secret" autocomplete="off" placeholder="'+hint+'">')}
+      <div class="ops-provider-hint"><small>${hint}</small> ${control('使用示例参数','provider-demo')}</div>
+      <label class="check"><input type="checkbox" id="ar-enabled" ${e.enabled ? 'checked' : ''}><span>在登录页启用此方式</span></label>
+      ${e.kind === 'OIDC' ? '<small>企业内网地址需要部署方预先放行，并配置受信任的 CA。</small>' : ''}
+      ${e.checked ? note('演示参数检查已通过。') : ''}${feedback}
+      ${cardActions(control('检查演示参数','provider-test') + control('审核并保存','provider-save','',true) + control('取消','provider-back'))}</section>`;
   }
 
   function captureProvider(s) {
     const e = model(s).providerEditor;
     if (!e || e.mode === 'readonly') return false;
-    e.name = val('ar-provider-name'); e.secret = val('ar-secret-mode'); e.enabled = checkbox('ar-enabled');
-    if (e.mode === 'new') e.issuer = val('ar-issuer');
+    e.name = val('ar-provider-name'); e.clientId = val('ar-client-id'); e.enabled = checkbox('ar-enabled');
+    if (e.mode === 'new' && e.kind === 'OIDC') e.issuer = val('ar-issuer');
+    const secret = document.getElementById('ar-provider-secret');
+    if (secret.value) { e.supplied = true; secret.value = ''; }
+    e.secret = e.supplied ? 'replace' : 'keep';
     e.checked = false;
-    if (!e.name) { clearFormError('请填写显示名称。'); return false; }
-    if (e.mode === 'new' && !oidcIssuers.slice(0,2).some(([u]) => u === e.issuer)) {
+    if (!e.name || !e.clientId || (e.mode === 'new' && !e.supplied)) {
+      clearFormError('请填写登录按钮名称、Client ID 和所需凭据。也可使用示例参数。'); return false;
+    }
+    if (e.kind === 'OIDC' && e.mode === 'new' && !oidcIssuers.slice(0,2).some(([u]) => u === e.issuer)) {
       clearFormError('内网地址未获部署方放行，现行配置仍有效。'); return false;
     }
-    if (e.mode === 'new' && model(s).providers.some(p => p.issuer === e.issuer)) {
-      clearFormError('该身份来源已登记，可返回列表编辑。'); return false;
+    if (registrations.some(p => (e.mode === 'new' || p.id !== e.id) && (p.issuer === e.issuer || p.name.toLowerCase() === e.name.toLowerCase()))) {
+      clearFormError('该来源或按钮名称已登记，请返回列表编辑现有配置或更换名称。'); return false;
     }
     e.checked = true;
     return true;
@@ -322,7 +352,7 @@ window.reviewAdmin = (() => {
   }
 
   function adminOverview(s) {
-    const d = model(s), prov = providerRows(d), active = prov.filter(p => p.enabled).length;
+    const d = model(s), prov = registrations, active = prov.filter(p => p.enabled).length;
     const requests = d.users.flatMap((u,i) => u.requested ? [{ user:u,index:i }] : []);
     const incidents = s.apps.map((_,i) => appAt(s,i)).filter(a => a.review.stage !== 'active');
     const pending = requests.length + incidents.length;
@@ -366,7 +396,7 @@ window.reviewAdmin = (() => {
     incident: ['确认凭据已泄露','立即停用应用并永久作废泄露凭据，撤销该应用全部用户的访问令牌、刷新令牌和未兑换授权码。'],
     replace: ['生成替换凭据','新值仅本次展示。完成替换后，应用仍需单独恢复。'],
     resume: ['恢复应用接入','确认新凭据已经部署且事故已处理。使用者需要重新取得令牌。'],
-    provider: ['保存上游配置','当前配置通过连接检查后生效，替换的凭据无法回读。'],
+    provider: ['保存上游配置','确认后登录页将按启用状态更新。替换的凭据仅供认证后端使用。'],
     'stop-user': ['停用账号','结束该用户全部本地会话，撤销本地令牌和未兑换授权码。'],
     'enable-user': ['恢复账号','恢复后须重新登录，撤销的旧凭据继续失效。'],
     'stop-scope': ['停用 read:reports','停止为任何应用新发或续期取得该权限，并使包含此权限的存量访问令牌失效。'],
@@ -379,6 +409,7 @@ window.reviewAdmin = (() => {
     const p = model(s).pending;
     return `<section class="card" id="ar-confirm" tabindex="-1"><h1>${esc(actions[p.op][0])}</h1><p>${esc(actions[p.op][1])}</p>
       ${p.index !== null ? cardRow('目标应用', s.apps[p.index]?.name || '未知') : ''}
+      ${p.op === 'provider' && model(s).providerEditor ? cardRow('登录入口',model(s).providerEditor.name, badge(model(s).providerEditor.enabled ? '启用' : '停用')) : ''}
       ${p.userId ? cardRow('目标账号',model(s).users.find(u=>u.id === p.userId)?.name || p.userId) : ''}
       ${cardRow('重新认证', p.verified ? '当前身份已核验' : '需要近期重新认证', p.verified ? badge('已核验') : control('重新认证','verify'))}
       ${cardActions(control('确认执行','commit','',true,!p.verified) + control('取消','cancel'))}</section>`;
@@ -419,10 +450,14 @@ window.reviewAdmin = (() => {
       case 'provider': {
         const e = d.providerEditor;
         if (!e?.checked || e.mode === 'readonly') break;
-        const provider = e.mode === 'new' ? { kind:'OIDC', issuer:e.issuer, version:0 } : d.providers[e.index];
-        provider.name = e.name; provider.enabled = e.enabled;
-        if (e.secret === 'replace' || e.mode === 'new') provider.version++;
-        if (e.mode === 'new') d.providers.push(provider);
+        const provider = e.mode === 'new' ? { id:e.id, kind:e.kind, issuer:e.issuer, version:0 } : registrations.find(p => p.id === e.id);
+        if (!provider || provider.readonly) break;
+        Object.assign(provider,{name:e.name,clientId:e.clientId,enabled:e.enabled});
+        if (e.supplied) provider.version++;
+        if (e.mode === 'new') {
+          registrations.push(provider);
+          if (e.kind === 'OIDC') nextOidc++;
+        }
         d.providerEditor = null; s.providerUpdates++;
         log('配置', `已保存「${provider.name}」${e.secret === 'replace' ? '并替换凭据' : '，已有凭据保留'}`); break;
       }
@@ -520,11 +555,21 @@ window.reviewAdmin = (() => {
         }
         break;
       }
-      case 'provider-new': d.providerEditor = { mode:'new', name:'企业 A', issuer:oidcIssuers[1][0], secret:'replace', enabled:true }; break;
-      case 'provider-read': d.providerEditor = { mode:'readonly' }; break;
-      case 'provider-edit': {
-        const p = d.providers[Number(ref)]; if (!p) return;
-        d.providerEditor = { ...p, mode:'edit', index:Number(ref), secret:'keep' }; break;
+      case 'provider-new': {
+        const kind = ['Google','GitHub'].find(k => !registrations.some(p => p.kind === k)) || 'OIDC';
+        d.providerEditor = newProvider(kind); break;
+      }
+      case 'provider-read': case 'provider-edit': {
+        const p = registrations.find(item => item.id === ref);
+        if (!p || p.readonly && op !== 'provider-read' || !p.readonly && op !== 'provider-edit') return;
+        d.providerEditor = { ...p, mode:p.readonly ? 'readonly' : 'edit', secret:'keep', supplied:false }; break;
+      }
+      case 'provider-demo': {
+        const e = d.providerEditor;
+        if (!e || e.readonly) return;
+        const client = document.getElementById('ar-client-id'), secret = document.getElementById('ar-provider-secret');
+        if (client && secret) { if (!client.value) client.value='demo-' + e.id + '-client'; secret.value='demo-only-not-a-credential'; }
+        return;
       }
       case 'provider-back': d.providerEditor = null; break;
       case 'provider-test': if (!captureProvider(s)) return; break;
@@ -557,6 +602,13 @@ window.reviewAdmin = (() => {
       catch { /* Leave the value selected for a keyboard copy. */ }
     }
   }
+  document.addEventListener('change',event=>{
+    if (event.target.id !== 'ar-provider-kind' || state.area !== 'admin' || state.page !== 'providers' || !AuthModel.admin(state)) return;
+    const d=model(state), kind=event.target.value;
+    if (d.providerEditor?.mode !== 'new' || !['Google','GitHub','OIDC'].includes(kind)) return;
+    if (kind !== 'OIDC' && registrations.some(p => p.kind === kind)) return;
+    d.providerEditor = newProvider(kind); render(); document.getElementById('ar-provider-kind')?.focus();
+  });
   document.addEventListener('submit',event=>{
     const form=event.target.closest('form[data-ops-filter]'); if (!form) return;
     event.preventDefault();
@@ -577,5 +629,5 @@ window.reviewAdmin = (() => {
     const el = event.target.closest('button[data-admin-review]');
     if (el && !el.disabled) handleClick(el);
   });
-  return { page, leave: clearTransient, brand: s => s?.reviewOperations?.brand || baseBrand, reset: () => { if (state.reviewOperations) delete state.reviewOperations; } };
+  return { page, loginProviders, leave: clearTransient, brand: s => s?.reviewOperations?.brand || baseBrand, reset: () => { if (state.reviewOperations) delete state.reviewOperations; } };
 })();

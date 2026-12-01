@@ -39,6 +39,8 @@ window.reviewAccount = (() => {
   let lastRoute = '';
   let transient = {};
   let resetRequest = null;
+  let upstreamAttempt = null;
+  const providerLabels = new Map();
   let nextRequest = 1;
 
   function profile(actor = state.actor) {
@@ -61,12 +63,14 @@ window.reviewAccount = (() => {
   function reset() {
     profiles = new Map();
     resetRequest = null;
+    upstreamAttempt = null;
     nextRequest = 1;
     lastRoute = '';
     transient = {};
   }
 
   function observe(s) {
+    if (s.area !== 'auth' || s.page !== 'upstream') upstreamAttempt = null;
     const p = profile(s.actor);
     if (s.createdAccounts > 0 && !p.freshAccount) {
       profiles.delete(s.actor);
@@ -150,15 +154,39 @@ window.reviewAccount = (() => {
       form('login', field('login', '账号', sampleId()) +
         field('password', '密码', profile().password, 'password') +
         `<div class="acct-login-options">${remember}${button('忘记密码？', 'FORGOT')}</div>` + submit('登录')) +
-      `<div class="acct-or"><span>其他登录方式</span></div><div class="acct-providers">
-       ${['GitHub', 'Google', '系统 A'].map(provider => `<button type="button" data-action="UPSTREAM" data-provider="${provider}">${socialMark(provider)}${provider}</button>`).join('')}</div>
+      providerButtons() + `
        ${state.localSignup ? '<p class="acct-signup">还没有本系统账号？' + navButton('注册账号', 'register', 'auth') + '</p>' : ''}
        <small class="acct-preview-note">预览环境，请使用预填的示例账号和密码。</small></div>`;
   }
 
-  function socialMark(name) {
-    if (name === 'GitHub') return `<span class="acct-github" aria-hidden="true">${glyph('github',18) || 'G'}</span>`;
-    return `<span aria-hidden="true" class="acct-social acct-social-${name==='Google'?'g':'a'}">${name==='Google'?'G':'A'}</span>`;
+  const bindingKey = source => source.kind === 'OIDC' ? source.id : source.kind;
+  function loginSources() {
+    const sources = window.reviewAdmin?.loginProviders?.() || [];
+    for (const source of sources) providerLabels.set(bindingKey(source), source.name);
+    return sources;
+  }
+
+  function providerButtons() {
+    const sources = loginSources();
+    if (!sources.length) return '';
+    const buttons = sources.map(source =>
+      `<button type="button" data-account-action="start-upstream" data-account-id="${esc(source.id)}">${socialMark(source.kind)}<span>${esc(source.name)}</span></button>`).join('');
+    return `<div class="acct-or"><span>其他登录方式</span></div><div class="acct-providers">${buttons}</div>`;
+  }
+
+  function upstreamPage() {
+    const source = loginSources().find(item => item.id === upstreamAttempt);
+    if (!source) return card('登录请求已失效','请返回登录页，选择当前可用的方式。',action('cancel-upstream','返回登录'));
+    return `<article class="acct-auth acct-upstream"><p class="acct-preview-label">第三方登录预览</p>
+      <header><h1 tabindex="-1">使用 ${esc(source.name)} 登录</h1><p>正式接入时将在 ${esc(source.name)} 完成身份确认，再返回本系统。</p></header>
+      <div class="acct-requester"><span class="acct-avatar-sm">${glyph('circle-user-round',18)}</span><span>${esc(people())}<small>演示账号</small></span></div>
+      <div class="acct-upstream-actions">${action('finish-upstream','使用演示账号继续',true)}${action('cancel-upstream','取消并返回')}</div></article>`;
+  }
+
+  function socialMark(kind) {
+    if (kind === 'OIDC') return glyph('network',16);
+    if (kind === 'GitHub') return `<span class="acct-github" aria-hidden="true">${glyph('github',18) || 'G'}</span>`;
+    return `<span aria-hidden="true" class="acct-social acct-social-${kind==='Google'?'g':'a'}">${kind==='Google'?'G':'A'}</span>`;
   }
 
   function consentPage() {
@@ -196,7 +224,7 @@ window.reviewAccount = (() => {
     if (!enabled) return card(label, '当前部署已关闭此类开户。',
       note('如已有账号，请使用已绑定的登录方式；如需开户，请联系部署管理员。') + back);
     if (external && !state.externalPending) return card(label, '先使用外部账号登录，再确认开户。', back);
-    const upstream = external ? note(`已确认来自 ${esc(state.provider)} 的演示身份。创建后，账号与权限由本系统独立管理。`) : '';
+    const upstream = external ? note(`已确认来自 ${esc(state.providerDisplayName || state.provider)} 的演示身份。创建后，账号与权限由本系统独立管理。`) : '';
     const fields = (external ? '' : field('name', '用户名', 'demo.new') + field('pass', '设置演示密码', loginPassword, 'password')) +
       (state.mailPolicy === 'required' ? field('email', '联系邮箱', 'demo.new@example.invalid', 'email', '本页只接受预填的演示邮箱。') : '');
     return card(label, state.mailPolicy === 'none' ? '此部署允许无邮箱账号。' : '联系邮箱须完成验证。',
@@ -292,7 +320,8 @@ window.reviewAccount = (() => {
 
   function overviewPage() {
     const records = grants();
-    const methods = Number(state.passwordUsable) + state.bindings.length;
+    const methods = loginSources().filter(source => state.bindings.includes(bindingKey(source))).map(source => source.name);
+    if (state.passwordUsable) methods.unshift('密码');
     const securityTitle = state.mfaEnrolled ? '双重验证已开启' : '开启双重验证';
     const securityCopy = state.mfaEnrolled ? (profile().codes.size ? '使用密码或第三方账号登录后，还需验证你的身份。' : '验证器已启用，建议补充一次性恢复码。') : '用验证器为你的登录添加第二步身份检查。';
     const shortcut = (pageName, icon, value, label, detail) =>
@@ -304,7 +333,7 @@ window.reviewAccount = (() => {
           <h2>${securityTitle}</h2><p>${securityCopy}</p>${jump(state.mfaEnrolled?'安全设置':'设置验证器',state.mfaEnrolled?'security':'totp','acct-hero-link')}</div>
           <img class="acct-security-art" src="review-security-art.webp" alt=""></section>
         <div class="acct-quick">
-          ${shortcut('connections','key',methods+' 种','登录方式',[state.passwordUsable?'密码':'',...state.bindings].filter(Boolean).join('、') || '暂无绑定')}
+          ${shortcut('connections','key',methods.length+' 种','登录方式',methods.join('、') || '暂无绑定')}
           ${shortcut('sessions','monitor',state.sessionCount+' 台','登录设备',state.sessionCount>1?'包含当前设备及其他会话':'当前浏览器')}</div></div>
       <div class="acct-dashboard-bottom">
         <section class="acct-panel"><div class="acct-panel-head"><h2>已授权应用 <span>${records.length}</span></h2>${jump('查看全部','applications')}</div>
@@ -378,20 +407,25 @@ window.reviewAccount = (() => {
   }
 
   function connectionsPage() {
-    const offlineGuard = !state.passwordUsable && state.bindings.length < 2;
-    const providers = ['GitHub','Google',...state.bindings.filter(x => !['GitHub','Google'].includes(x))];
-    const rows = providers.map(name => {
-      const bound = state.bindings.includes(name);
-      const control = name === 'GitHub' ? button(bound?'解绑 GitHub':'绑定 GitHub','SENSITIVE',{intent:bound?'unlink':'bind'}) :
-        `<button type="button" data-account-action="manage-provider" data-account-id="${esc(name)}">${bound?'解绑':'绑定'} ${esc(name)}</button>`;
-      return `<div class="acct-item"><span class="acct-item-icon">${socialMark(name)}</span><div><strong>${esc(name)}</strong>
-        <small>${bound?'已绑定，可用此方式登录':'尚未绑定'}</small></div>${control}</div>`;
-    }).join('');
+    const sources = loginSources();
+    const available = new Map(sources.map(source => [bindingKey(source), source]));
+    const keys = new Set([...available.keys(), ...state.bindings]);
+    const rows = [...keys].map(key => {
+      const source = available.get(key);
+      const name = source?.name || providerLabels.get(key) || key;
+      const kind = source?.kind || (['Google','GitHub'].includes(key) ? key : 'OIDC');
+      const bound = state.bindings.includes(key);
+      const status = bound ? (source ? '已绑定，可以用于登录' : '已绑定，当前登录来源未启用') : '尚未绑定';
+      return `<div class="acct-item"><span class="acct-item-icon">${socialMark(kind)}</span><div><strong>${esc(name)}</strong>
+        <small>${status}</small></div><button type="button" data-account-action="manage-provider" data-account-id="${esc(key)}">${bound?'解绑':'绑定'} ${esc(name)}</button></div>`;
+    }).join('') || '<p class="acct-none">当前没有可绑定的第三方登录方式。</p>';
     const manage = transient.provider;
+    const manageLabel = available.get(manage)?.name || providerLabels.get(manage) || manage;
     const bound = state.bindings.includes(manage);
+    const offlineGuard = !state.passwordUsable && !state.bindings.some(key => key !== manage && available.has(key));
     const proof = state.mfaEnrolled ? field('proof','验证当前账号身份','','text','动态码演示值为 '+totpCode+'。') :
       '<label class="check"><input type="checkbox" required name="auth-proof">已重新验证当前登录方式（演示）</label>';
-    const extra = manage ? `<section class="acct-panel acct-confirm"><h2>${bound?'解绑':'绑定'} ${esc(manage)}</h2>
+    const extra = manage ? `<section class="acct-panel acct-confirm"><h2>${bound?'解绑':'绑定'} ${esc(manageLabel)}</h2>
       <p>${bound?'解绑后，你的全部本地会话、令牌与未兑换授权码将失效。':'确认当前账号并验证外部身份后，才会绑定两者。'}</p>
       ${bound&&offlineGuard ? note('这是最后一种可用登录方式。绑定其他方式后再试。') :
         form('provider',proof + `<label class="check"><input type="checkbox" name="provider-checked" required>${bound?'已验证保留的其他登录方式可用':'已完成外部身份验证'}（演示）</label>` + submit(bound?'确认解绑并重新登录':'确认绑定'))}
@@ -431,7 +465,7 @@ window.reviewAccount = (() => {
     observe(s);
     if (s.area === 'admin' && s.page === 'account-recovery') return adminRecovery();
     if (s.area === 'auth') {
-      const views = {login: loginPage, register: () => registrationPage(false), external: () => registrationPage(true),
+      const views = {login: loginPage, upstream: upstreamPage, register: () => registrationPage(false), external: () => registrationPage(true),
         verify: verifyPage, mfa: mfaPage, forgot: forgotPage, reset: resetPage, consent: consentPage, result: resultPage};
       return views[s.page]?.() ?? null;
     }
@@ -473,14 +507,17 @@ window.reviewAccount = (() => {
         if (state.mfaEnrolled ? value('proof') !== totpCode : !inputs.has('auth-proof')) return fail(state.mfaEnrolled?'proof':'auth-proof','请验证当前身份。');
         if (!inputs.has('provider-checked')) return fail('provider-checked','请完成外部身份或保留登录方式验证。');
         const source = transient.provider;
+        const available = loginSources();
+        const label = providerLabels.get(source) || source;
         if (state.bindings.includes(source)) {
-          if (!state.passwordUsable && state.bindings.length < 2) return fail('provider-checked','请先添加另一种登录方式。');
+          if (!state.passwordUsable && !available.some(item => bindingKey(item) !== source && state.bindings.includes(bindingKey(item)))) return fail('provider-checked','请先添加另一种登录方式。');
           state.bindings = state.bindings.filter(name => name !== source);
-          return invalidateAccess('已解绑 '+source+'。请使用保留的方式重新登录。');
+          return invalidateAccess('已解绑 '+label+'。请使用保留的方式重新登录。');
         }
+        if (!available.some(item => bindingKey(item) === source)) return fail('provider-checked','此登录来源已停用，请重新选择。');
         state.bindings.push(source);
         delete transient.provider;
-        return showNotice('已绑定 '+source+'，下次登录时可以使用。');
+        return showNotice('已绑定 '+label+'，下次登录时可以使用。');
       }
       case 'login':
         if (value('login') !== sampleId() || value('password') !== profile().password) return fail('login', '账号或密码不匹配，请使用预填的演示账号与密码。');
@@ -567,6 +604,23 @@ window.reviewAccount = (() => {
   function handleClick(key, id) {
     if (state.service !== 'up') return showNotice('服务暂不可用。请在恢复连接后重新发起操作。');
     switch (key) {
+      case 'start-upstream':
+        if (state.area !== 'auth' || state.page !== 'login') return;
+        if (!loginSources().some(source => source.id === id)) return showNotice('该登录方式已停用，请选择其他方式。');
+        upstreamAttempt = id;
+        go('upstream','auth');
+        return document.querySelector('.acct-upstream h1')?.focus({preventScroll:true});
+      case 'cancel-upstream':
+        if (state.area !== 'auth' || state.page !== 'upstream') return;
+        upstreamAttempt = null;
+        return go('login','auth','已返回登录页，可重新选择登录方式。');
+      case 'finish-upstream': {
+        if (state.area !== 'auth' || state.page !== 'upstream') return;
+        const source = loginSources().find(item => item.id === upstreamAttempt);
+        upstreamAttempt = null;
+        if (!source) return go('login','auth','该登录方式已停用或请求已失效，请重新选择。');
+        return dispatch({type:'UPSTREAM',registrationId:source.id,provider:bindingKey(source)});
+      }
       case 'app-detail':
         if (!AuthModel.known(state) || !grants().some(app => app.id === id)) return;
         if (state.page !== 'applications') go('applications','account');
@@ -600,7 +654,10 @@ window.reviewAccount = (() => {
         addActivity('apps','撤销'+catalog[app].name+'授权','已授权应用');
         return showNotice('已撤销'+catalog[app].name+'的授权。');
       }
-      case 'manage-provider': transient.provider = id; break;
+      case 'manage-provider':
+        if (!AuthModel.known(state) || state.area !== 'account' || state.page !== 'connections') return;
+        if (!state.bindings.includes(id) && !loginSources().some(item => bindingKey(item) === id)) return;
+        transient.provider = id; break;
       case 'cancel-provider': delete transient.provider; break;
       case 'change-factor': transient.useBackup = !transient.useBackup; break;
       case 'factor-help': transient.factorHelp = true; break;

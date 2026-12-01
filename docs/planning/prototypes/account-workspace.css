@@ -93,8 +93,13 @@
 .acct-login [type=submit] {width:100%;min-height:42px}
 .acct-or {display:flex;align-items:center;gap:12px;margin:23px 0 13px;color:var(--acct-muted);font-size:12px}
 .acct-or::before,.acct-or::after {content:"";height:1px;background:var(--acct-line);flex:1}
-.acct-providers {display:flex;gap:8px}
-.acct-providers button {display:flex;align-items:center;justify-content:center;gap:6px;flex:1;padding:8px 3px;font-size:13px;min-height:38px}
+.acct-providers {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:8px}
+.acct-providers button {display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;padding:8px 10px;font-size:13px;min-height:40px}
+.acct-providers button span:last-child {overflow-wrap:anywhere}
+.acct-providers button svg {flex:none}
+.acct-upstream .acct-preview-label {margin:0 0 12px;color:var(--acct-muted);font-size:13px}
+.acct-upstream-actions {display:grid;gap:8px}
+.acct-upstream-actions button {min-height:42px}
 .acct-social,.acct-github {display:inline-grid;place-items:center;font-weight:750;width:18px;height:18px}
 .acct-social-g {color:#3274c9}.acct-social-a {color:#4e5d7a;font:700 14px system-ui}
 .acct-signup {font-size:13px;text-align:center;margin:16px 0}
