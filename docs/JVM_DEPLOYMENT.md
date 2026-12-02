@@ -62,6 +62,21 @@ curl -fsS https://auth.example.org/actuator/health/readiness
 curl -fsS https://auth.example.org/.well-known/openid-configuration
 ```
 
+## 两个认证实例共用 PostgreSQL
+
+1. 两个实例使用同一个 `JAUTH_ISSUER` 和 PostgreSQL 库，挂载相同的签名与 MFA 密钥。默认 JDBC 会话也存到该库。启用 Redis 时，两个实例使用相同的 Redis 配置。[会话存储配置](SESSION_STORAGE.md)
+2. 初装或升级时先关闭外部流量。升级前备份数据库与密钥，停止旧实例。仅启动一台新实例，由 Flyway 完成迁移。检查启动日志中的迁移版本，并确认本机就绪端点返回 `UP`。再启动第二台，确认 Flyway 校验通过且没有待执行迁移。迁移失败时继续维护并按[恢复流程](BACKUP_RESTORE.md)处置。
+3. 在同一主机运行两个容器时，使用不同容器名和本机发布端口，例如 `127.0.0.1:8080:8080` 与 `127.0.0.1:8082:8080`。两个容器分别挂载运行数据目录，共用只读密钥。Nginx 的 `http` 块可使用如下流量池。
+
+```nginx
+upstream jauth_backend {
+    server 127.0.0.1:8080;
+    server 127.0.0.1:8082;
+}
+```
+
+将[路由示例](../deploy/nginx/jauth-locations.conf)内的认证后端地址改为 `http://jauth_backend`，按实例探测就绪，启用时间同步。登录与令牌一致性依赖共享状态，流量池可将同一用户的后续请求分配给另一节点。切换流量前，检查两台返回相同 issuer 和活动公钥，并执行跨节点授权撤销演练。
+
 ## 使用独立 JAR
 
 通过 Java 25 和专用服务账号启动。沿用同域入口和本机 8080 反代，环境中的 `JAUTH_DATA_DIR`、`JAUTH_SIGNING_KEY_FILE` 和 `JAUTH_MFA_KEY_FILE` 指向宿主机受保护的路径。环境配置沿用上面的 PostgreSQL 或 H2 选择。
@@ -70,10 +85,12 @@ curl -fsS https://auth.example.org/.well-known/openid-configuration
 java -jar "jauth-hub-$version.jar"
 ```
 
-持久化数据和签名材料需要一起备份。例行升级在维护窗口部署经过验收的产物，并在切换流量前核对就绪端点及发行者信息。[版本发布流程](RELEASE_PROCESS.md)
+持久化数据和签名材料需要一起备份。例行升级在维护窗口部署经过验收的产物，并在切换流量前核对就绪端点及发行者信息。[版本发布流程](RELEASE_PROCESS.md) · [备份与恢复](BACKUP_RESTORE.md)
 
 ## 健康检查与指标
 
 负载均衡器使用 `/actuator/health/readiness` 判断实例是否接流量。持续失败时检查数据库、签名密钥和已配置的 Redis。用 `/actuator/health/liveness` 监测进程是否存活，避免数据库暂时故障触发所有实例同时重启。
 
 部署方可设置 `JAUTH_JMX_METRICS=true`，用同机、具备权限的 JVM 管理客户端查看 `org.springframework.boot` 下的 `Metrics` 和 `Health`。可先观察 `jvm.memory.used`、`hikaricp.connections.pending` 和 `http.server.requests`。生产告警按实测基线设置，并关注就绪实例数、数据库连接等待和 HTTP 5xx 持续上升。
+
+离线部署可使用本地账号和批准的内网 OIDC。开启 GitHub 或 Google 登录时，用户浏览器需能访问提供方的授权页，JVM 也需出站连接相应的 HTTPS 令牌与身份端点。GitHub 使用 `github.com` 和 `api.github.com`；Google 使用 `accounts.google.com`、`oauth2.googleapis.com` 和 `www.googleapis.com`。从生产网络实测连通与证书验证后再开放入口。[第三方登录演示](UPSTREAM_DEMO.md)
