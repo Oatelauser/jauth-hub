@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue'
 import AccountConnectionsView from './pages/AccountConnectionsView.vue'
 import AuthorizedApplicationsView from './pages/AuthorizedApplicationsView.vue'
 import ConsentView from './pages/ConsentView.vue'
@@ -9,7 +9,13 @@ import LoginView from './pages/LoginView.vue'
 import MfaChallengeView from './pages/MfaChallengeView.vue'
 import MfaSetupView from './pages/MfaSetupView.vue'
 import VerifyRegistrationView from './pages/VerifyRegistrationView.vue'
+import { adminMessages } from './locales/admin'
+import { developerMessages } from './locales/developer'
 import { messages } from './locales/messages'
+
+const developerTitle = developerMessages['zh-CN'].title
+const DeveloperAppsView = defineAsyncComponent(() => import('./pages/DeveloperAppsView.vue'))
+const AdminCatalogView = defineAsyncComponent(() => import('./pages/AdminCatalogView.vue'))
 
 const pages = [
   { path: '/oauth/consent', title: messages.auth.consent.title, component: ConsentView },
@@ -21,6 +27,9 @@ const pages = [
   { path: '/account/applications', title: messages.auth.grants.applications.title, component: AuthorizedApplicationsView },
   { path: '/auth/mfa', title: messages.auth.mfa.challengeTitle, component: MfaChallengeView },
   { path: '/auth/mfa/setup', title: messages.auth.mfa.setupTitle, component: MfaSetupView },
+  { path: '/developer/apps', title: developerTitle, component: DeveloperAppsView },
+  { path: '/developer/apps/new', title: developerTitle, component: DeveloperAppsView },
+  { path: '/admin/catalog', title: adminMessages['zh-CN'].title, component: AdminCatalogView },
 ]
 const page = pages.find(({ path }) => path === window.location.pathname)
   ?? { title: messages.auth.login.title, component: LoginView }

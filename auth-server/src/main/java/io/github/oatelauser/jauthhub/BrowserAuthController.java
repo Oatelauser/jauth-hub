@@ -28,14 +28,17 @@ class BrowserAuthController {
     private final RegisteredClientRepository clients;
     private final OAuth2AuthorizationService authorizations;
     private final OAuth2AuthorizationConsentService consents;
+    private final ResourceScopeCatalog catalog;
 
     BrowserAuthController(
             RegisteredClientRepository clients,
             OAuth2AuthorizationService authorizations,
-            OAuth2AuthorizationConsentService consents) {
+            OAuth2AuthorizationConsentService consents,
+            ResourceScopeCatalog catalog) {
         this.clients = clients;
         this.authorizations = authorizations;
         this.consents = consents;
+        this.catalog = catalog;
     }
 
     @GetMapping("/api/session/csrf")
@@ -73,11 +76,16 @@ class BrowserAuthController {
                 .body(new ConsentResponse(client.getClientId(), client.getClientName(), state, scopes));
     }
 
-    private static ScopeView scopeView(String scope, boolean previous) {
+    private ScopeView scopeView(String scope, boolean previous) {
         return switch (scope) {
             case OidcScopes.OPENID -> new ScopeView(scope, "确认登录身份", "向应用确认你已登录并提供账号标识。", true, previous);
             case "example.read" -> new ScopeView(scope, "读取示例资料", "允许应用查看此示例业务站的资料。", false, previous);
-            default -> new ScopeView(scope, scope, "应用请求的访问权限。", false, previous);
+            default ->
+                catalog.scope(scope)
+                        .filter(ResourceScopeCatalog.Scope::enabled)
+                        .map(definition ->
+                                new ScopeView(scope, definition.name(), definition.description(), false, previous))
+                        .orElseGet(() -> new ScopeView(scope, scope, "应用请求的访问权限。", false, previous));
         };
     }
 

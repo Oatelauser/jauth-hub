@@ -69,7 +69,7 @@ final class BrowserConsentProvider implements AuthenticationProvider {
 
     private Decision recordDecision(OAuth2AuthorizationConsentAuthenticationToken consent) {
         Authentication principal = (Authentication) consent.getPrincipal();
-        if (!accountGuard.lockCurrent(principal)) {
+        if (!accountGuard.lockCurrent(principal) || !accountGuard.lockClient(consent.getClientId())) {
             throw protocolError(OAuth2ErrorCodes.INVALID_REQUEST, null);
         }
         // Serialize updates to a pending grant before Spring re-reads the state and consumes it.

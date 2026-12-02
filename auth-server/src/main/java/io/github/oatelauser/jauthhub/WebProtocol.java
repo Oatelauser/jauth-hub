@@ -7,7 +7,6 @@ import java.util.function.Supplier;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -36,31 +35,34 @@ final class WebProtocol {
     private final TokenFamilies families;
     private final AuthorizationAccountGuard accountGuard;
     private final AccountGrants grants;
+    private final GrantCatalogPolicy catalog;
 
     WebProtocol(
             TransactionTemplate transaction,
             OAuth2AuthorizationService authorizations,
             TokenFamilies families,
             AuthorizationAccountGuard accountGuard,
-            AccountGrants grants) {
+            AccountGrants grants,
+            GrantCatalogPolicy catalog) {
         this.transaction = transaction;
         this.authorizations = authorizations;
         this.families = families;
         this.accountGuard = accountGuard;
         this.grants = grants;
+        this.catalog = catalog;
     }
 
     void configure(OAuth2AuthorizationServerConfigurer server) {
         server.clientAuthentication(endpoint ->
                 endpoint.authenticationProviders(providers -> providers.forEach(provider -> {
                     if (provider instanceof ClientSecretAuthenticationProvider clientSecrets) {
-                        clientSecrets.setPasswordEncoder(PasswordEncoderFactories.createDelegatingPasswordEncoder());
+                        clientSecrets.setPasswordEncoder(new ManagedClientPasswords());
                     }
                 })));
         server.authorizationServerMetadataEndpoint(endpoint -> endpoint.authorizationServerMetadataCustomizer(
-                metadata -> metadata.claims(WebProtocol::describeCapabilities)));
-        server.oidc(oidc -> oidc.providerConfigurationEndpoint(endpoint -> endpoint.providerConfigurationCustomizer(
-                metadata -> metadata.claims(WebProtocol::describeCapabilities))));
+                metadata -> metadata.claims(this::describeCapabilities)));
+        server.oidc(oidc -> oidc.providerConfigurationEndpoint(endpoint ->
+                endpoint.providerConfigurationCustomizer(metadata -> metadata.claims(this::describeCapabilities))));
         server.tokenEndpoint(
                 endpoint -> endpoint.authenticationProviders(providers -> providers.replaceAll(this::wrapExchange)));
         server.tokenRevocationEndpoint(endpoint -> endpoint.authenticationProviders(providers ->
@@ -73,10 +75,11 @@ final class WebProtocol {
                         : provider)));
     }
 
-    private static void describeCapabilities(Map<String, Object> claims) {
+    private void describeCapabilities(Map<String, Object> claims) {
         claims.put("grant_types_supported", List.of("authorization_code", "refresh_token"));
-        claims.put("scopes_supported", List.of("openid", WebClientConfiguration.READ_SCOPE));
-        for (String endpoint : List.of("token", "introspection", "revocation")) {
+        claims.put("scopes_supported", catalog.advertisedScopes());
+        claims.put("token_endpoint_auth_methods_supported", List.of("client_secret_basic", "none"));
+        for (String endpoint : List.of("introspection", "revocation")) {
             claims.put(endpoint + "_endpoint_auth_methods_supported", List.of("client_secret_basic"));
         }
         claims.remove("tls_client_certificate_bound_access_tokens");
@@ -151,11 +154,12 @@ final class WebProtocol {
         }
 
         private Authentication exchangeLocked(OAuth2AuthorizationCodeAuthenticationToken exchange) {
-            var clientId = clientRegistration(authenticatedClient(exchange)).getId();
+            var registration = clientRegistration(authenticatedClient(exchange));
             var pending = authorizations.findByToken(exchange.getCode(), DigestAuthorizationServiceImpl.CODE);
             if (pending == null
-                    || !clientId.equals(pending.getRegisteredClientId())
-                    || !accountGuard.lockSavedGrant(pending)) {
+                    || !registration.getId().equals(pending.getRegisteredClientId())
+                    || !accountGuard.lockSavedGrant(pending)
+                    || !catalog.lockAuthenticatedClient(registration)) {
                 throw invalidGrant();
             }
             var current = authorizations.findByToken(exchange.getCode(), DigestAuthorizationServiceImpl.CODE);
@@ -220,7 +224,7 @@ final class WebProtocol {
             var reference = families.locateRefresh(digest)
                     .filter(entry -> registration.getId().equals(entry.clientId()))
                     .orElseThrow(WebProtocol::invalidGrant);
-            if (!families.lockAccount(reference.accountId())) {
+            if (!families.lockAccount(reference.accountId()) || !catalog.lockAuthenticatedClient(registration)) {
                 throw invalidGrant();
             }
             var current = families.locateRefresh(digest)
@@ -272,17 +276,18 @@ final class WebProtocol {
         }
 
         private Authentication revokeLocked(OAuth2TokenRevocationAuthenticationToken revocation) {
-            String clientId =
-                    clientRegistration(authenticatedClient(revocation)).getId();
+            var registration = clientRegistration(authenticatedClient(revocation));
+            String clientId = registration.getId();
             String digest = DigestAuthorizationServiceImpl.digest(revocation.getToken());
             var refresh = families.locateRefresh(digest).orElse(null);
             if (refresh != null) {
-                return revokeFamily(revocation, clientId, digest, refresh);
+                return revokeFamily(revocation, registration, digest, refresh);
             }
             var owner = authorizations.findByToken(revocation.getToken(), null);
             if (owner == null
                     || !clientId.equals(owner.getRegisteredClientId())
-                    || !families.lockAccount(owner.getPrincipalName())) {
+                    || !families.lockAccount(owner.getPrincipalName())
+                    || !catalog.lockAuthenticatedClient(registration)) {
                 return revocation;
             }
             return provider.authenticate(revocation);
@@ -290,10 +295,13 @@ final class WebProtocol {
 
         private Authentication revokeFamily(
                 OAuth2TokenRevocationAuthenticationToken revocation,
-                String clientId,
+                RegisteredClient registration,
                 String digest,
                 TokenFamilies.RefreshReference previous) {
-            if (!clientId.equals(previous.clientId()) || !families.lockAccount(previous.accountId())) {
+            String clientId = registration.getId();
+            if (!clientId.equals(previous.clientId())
+                    || !families.lockAccount(previous.accountId())
+                    || !catalog.lockAuthenticatedClient(registration)) {
                 return revocation;
             }
             families.locateRefresh(digest)
@@ -324,11 +332,14 @@ final class WebProtocol {
                 throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
             }
             var registered = client.getRegisteredClient();
-            if (registered == null || !WebClientConfiguration.RESOURCE.equals(registered.getClientId())) {
+            if (registered == null
+                    || !registered
+                            .getAuthorizationGrantTypes()
+                            .contains(PersistentRegisteredClients.INTROSPECTION_ONLY)) {
                 throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
             }
             var authorization = authorizations.findByToken(request.getToken(), OAuth2TokenType.ACCESS_TOKEN);
-            if (authorization == null || !belongsToResource(authorization.getAccessToken())) {
+            if (authorization == null || !belongsToResource(authorization.getAccessToken(), registered.getId())) {
                 return new OAuth2TokenIntrospectionAuthenticationToken(
                         request.getToken(),
                         client,
@@ -344,12 +355,12 @@ final class WebProtocol {
             return result;
         }
 
-        private boolean belongsToResource(OAuth2Authorization.Token<?> token) {
+        private boolean belongsToResource(OAuth2Authorization.Token<?> token, String resource) {
             if (token == null || !token.isActive()) {
                 return false;
             }
             var claims = token.getClaims();
-            return claims != null && List.of(WebClientConfiguration.RESOURCE).equals(claims.get("aud"));
+            return claims != null && List.of(resource).equals(claims.get("aud"));
         }
 
         @Override

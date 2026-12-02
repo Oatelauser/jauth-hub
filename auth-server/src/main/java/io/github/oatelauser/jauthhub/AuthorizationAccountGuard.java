@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -18,10 +19,12 @@ final class AuthorizationAccountGuard {
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final GrantCatalogPolicy catalog;
 
-    AuthorizationAccountGuard(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+    AuthorizationAccountGuard(JdbcTemplate jdbc, PlatformTransactionManager transactions, GrantCatalogPolicy catalog) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactions);
+        this.catalog = catalog;
     }
 
     /** Revocation and grant writes take the account row before any grant row. */
@@ -57,7 +60,8 @@ final class AuthorizationAccountGuard {
                     return delegate.authenticate(request);
                 }
                 return transactions.execute(status -> {
-                    if (!lockCurrent(local)) {
+                    var authorization = (OAuth2AuthorizationCodeRequestAuthenticationToken) request;
+                    if (!lockCurrent(local) || !lockClient(authorization.getClientId())) {
                         throw new OAuth2AuthorizationCodeRequestAuthenticationException(
                                 new OAuth2Error(OAuth2ErrorCodes.INVALID_REQUEST), null);
                     }
@@ -70,5 +74,9 @@ final class AuthorizationAccountGuard {
                 return delegate.supports(authentication);
             }
         };
+    }
+
+    boolean lockClient(String clientId) {
+        return catalog.lockAuthorizedClient(clientId);
     }
 }

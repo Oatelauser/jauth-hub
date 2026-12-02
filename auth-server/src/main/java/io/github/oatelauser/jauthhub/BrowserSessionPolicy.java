@@ -11,12 +11,16 @@ record BrowserSessionPolicy(
         @DefaultValue("7d") Duration rememberedIdle,
         @DefaultValue("30d") Duration rememberedAbsolute,
         @DefaultValue("15m") Duration adminIdle,
-        @DefaultValue("8h") Duration adminAbsolute) {
+        @DefaultValue("8h") Duration adminAbsolute,
+        @DefaultValue("5m") Duration sensitiveFreshness) {
 
     BrowserSessionPolicy {
         validate(userIdle, userAbsolute);
         validate(rememberedIdle, rememberedAbsolute);
         validate(adminIdle, adminAbsolute);
+        if (sensitiveFreshness.toSeconds() < 1) {
+            throw new IllegalArgumentException("Sensitive operation authentication freshness must be positive");
+        }
     }
 
     int idleSeconds(boolean admin, boolean remember) {

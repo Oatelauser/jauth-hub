@@ -9,6 +9,9 @@ import {
   type CsrfFields,
   type ProviderId,
 } from '../api/authorization'
+import { getDeveloperContext } from '../api/developer'
+import { adminMessages } from '../locales/admin'
+import { developerMessages } from '../locales/developer'
 import { formatProviderName, messages } from '../locales/messages'
 import ConfirmAccountAction from './ConfirmAccountAction.vue'
 import MfaSettingsPanel from './MfaSettingsPanel.vue'
@@ -31,6 +34,8 @@ const selected = ref<ProviderId>()
 const password = ref<HTMLInputElement>()
 const submitting = ref<'bind' | 'logout'>()
 const confirmAllDevices = ref(false)
+const developerAccess = ref(false)
+const adminAccess = ref(false)
 const chosenProvider = computed(() => account.value?.providers.find(provider => provider.id === selected.value))
 const newlyLinked = computed(() => account.value?.providers.find(provider =>
   isProviderId(bound) && provider.id === bound && provider.bound,
@@ -40,12 +45,18 @@ async function loadConnections() {
   if (loading.value) return
   loading.value = true
   issue.value = undefined
+  developerAccess.value = false
+  adminAccess.value = false
   const [connections, csrf] = await Promise.all([getAccountProviders(), getCsrfFields()])
   const unreachable = (!connections.ok && connections.issue === 'unreachable')
     || (!csrf.ok && csrf.issue === 'unreachable')
   if (connections.ok && csrf.ok && csrf.data.authenticated) {
     account.value = connections.data
     fields.value = csrf.data
+    void getDeveloperContext().then(result => {
+      developerAccess.value = result.ok && result.data.canManage
+      adminAccess.value = result.ok && result.data.admin
+    })
   } else {
     issue.value = unreachable ? 'unreachable' : 'unauthorized'
   }
@@ -170,6 +181,10 @@ onMounted(loadConnections)
       </form>
 
       <MfaSettingsPanel :csrf="fields" />
+      <nav v-if="developerAccess || adminAccess" class="portal-links" :aria-label="adminMessages['zh-CN'].account">
+        <a v-if="developerAccess" class="flow-link" href="/developer/apps">{{ developerMessages['zh-CN'].home }}</a>
+        <a v-if="adminAccess" class="flow-link" href="/admin/catalog">{{ adminMessages['zh-CN'].title }}</a>
+      </nav>
       <section class="connection-session" aria-labelledby="sessions-title">
         <h2 id="sessions-title">{{ sessionsCopy.title }}</h2>
         <p v-if="sessionNotice" class="flow-message" data-tone="error" role="alert">{{ sessionNotice }}</p>
@@ -205,6 +220,12 @@ onMounted(loadConnections)
 </template>
 
 <style scoped>
+.portal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
 .connection-list {
   margin: var(--space-md) 0;
   padding: 0;

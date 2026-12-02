@@ -21,8 +21,8 @@ class ProtocolStorageConfiguration {
 
     @Bean
     OAuth2AuthorizationService authorizations(
-            JdbcTemplate jdbc, RegisteredClientRepository clients, TokenFamilies families) {
-        return new DigestAuthorizationServiceImpl(new JdbcOAuth2AuthorizationService(jdbc, clients), families);
+            JdbcTemplate jdbc, RegisteredClientRepository clients, TokenFamilies families, GrantCatalogPolicy catalog) {
+        return new DigestAuthorizationServiceImpl(new JdbcOAuth2AuthorizationService(jdbc, clients), families, catalog);
     }
 
     @Bean
@@ -36,7 +36,9 @@ class ProtocolStorageConfiguration {
             OAuth2AuthorizationService authorizations,
             TokenFamilies families,
             AuthorizationAccountGuard accountGuard,
-            AccountGrants grants) {
-        return new WebProtocol(new TransactionTemplate(transactions), authorizations, families, accountGuard, grants);
+            AccountGrants grants,
+            GrantCatalogPolicy catalog) {
+        return new WebProtocol(
+                new TransactionTemplate(transactions), authorizations, families, accountGuard, grants, catalog);
     }
 }

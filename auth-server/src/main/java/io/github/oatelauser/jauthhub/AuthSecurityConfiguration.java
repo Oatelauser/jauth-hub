@@ -21,9 +21,15 @@ import org.springframework.security.config.annotation.web.configuration.OAuth2Au
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationConsentAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
@@ -34,6 +40,7 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -52,11 +59,14 @@ class AuthSecurityConfiguration {
             JdbcTemplate jdbc,
             PlatformTransactionManager transactionManager,
             BrowserAccountSessions browserAccounts,
-            AuthorizationAccountGuard accountGuard)
+            AuthorizationAccountGuard accountGuard,
+            PublicEndpointCors publicCors)
             throws Exception {
         http.oauth2AuthorizationServer(server -> {
             server.oidc(Customizer.withDefaults());
-            http.securityMatcher(server.getEndpointsMatcher());
+            http.securityMatcher(new OrRequestMatcher(
+                    server.getEndpointsMatcher(),
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.OPTIONS, "/oauth2/token")));
             server.authorizationEndpoint(
                     endpoint -> endpoint.consentPage(properties.issuer() + BrowserAuthorizationJourney.CONSENT_PATH)
                             .authenticationProviders(providers -> installConsentProvider(
@@ -67,6 +77,7 @@ class AuthSecurityConfiguration {
                 (request, response, exception) -> BrowserAuthorizationJourney.requireLogin(request, response),
                 BrowserAuthorizationJourney.matcher(HttpMethod.GET)));
         http.requestCache(AbstractHttpConfigurer::disable);
+        http.cors(cors -> cors.configurationSource(publicCors));
         http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)));
         http.authorizeHttpRequests(requests -> requests.anyRequest().authenticated());
         http.csrf(csrf -> csrf.withObjectPostProcessor(new ObjectPostProcessor<CsrfFilter>() {
@@ -125,14 +136,41 @@ class AuthSecurityConfiguration {
                         "/api/account/authorizations/revoke",
                         "/api/account/sessions/revoke-all")
                 .authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/developer/context", "/api/developer/apps")
+                .authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/developer/apps/{id}")
+                .authenticated()
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/developer/apps",
+                        "/api/developer/apps/{id}/rotate",
+                        "/api/developer/apps/{id}/replace-secret",
+                        "/api/developer/apps/{id}/disable",
+                        "/api/developer/apps/{id}/enable")
+                .authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/admin/developers", "/api/admin/catalog")
+                .hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/admin/catalog/resources", "/api/admin/catalog/scopes")
+                .hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/admin/developers/{id}", "/api/admin/catalog/scopes/enabled")
+                .hasRole("ADMIN")
                 .anyRequest()
                 .denyAll());
+        configureBrowserSessionFilters(http, browserAccounts, mfa);
+        return http.build();
+    }
+
+    private static void configureBrowserSessionFilters(
+            HttpSecurity http, BrowserAccountSessions browserAccounts, MfaBrowserFlow mfa) throws Exception {
         http.requestCache(AbstractHttpConfigurer::disable);
         http.addFilterAfter(new BrowserSessionLifetimeFilter(browserAccounts), SecurityContextHolderFilter.class);
         http.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint((request, response, exception) -> {
             var consent =
                     PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/authorization/consent");
-            boolean accountRoute = request.getServletPath().startsWith("/api/account/");
+            String path = request.getServletPath();
+            boolean accountRoute = path.startsWith("/api/account/")
+                    || path.startsWith("/api/developer/")
+                    || path.startsWith("/api/admin/");
             HttpStatus status =
                     consent.matches(request) || accountRoute ? HttpStatus.UNAUTHORIZED : HttpStatus.FORBIDDEN;
             new HttpStatusEntryPoint(status).commence(request, response, exception);
@@ -151,7 +189,6 @@ class AuthSecurityConfiguration {
                     response.setStatus(HttpServletResponse.SC_SEE_OTHER);
                     response.setHeader(HttpHeaders.LOCATION, "/login");
                 }));
-        return http.build();
     }
 
     @Bean
@@ -177,11 +214,24 @@ class AuthSecurityConfiguration {
                 return new BrowserConsentProvider(
                         provider, authorizations, clients, jdbc, transactionManager, accountGuard);
             }
-            if (provider instanceof OAuth2AuthorizationCodeRequestAuthenticationProvider) {
+            if (provider instanceof OAuth2AuthorizationCodeRequestAuthenticationProvider codeRequest) {
+                codeRequest.setAuthenticationValidator(AuthSecurityConfiguration::validateAuthorizationRequest);
                 return accountGuard.protectAuthorizationRequest(provider);
             }
             return provider;
         });
+    }
+
+    private static void validateAuthorizationRequest(OAuth2AuthorizationCodeRequestAuthenticationContext context) {
+        OAuth2AuthorizationCodeRequestAuthenticationToken request = context.getAuthentication();
+        String redirectUri = request.getRedirectUri();
+        // Validate the literal URI registered for a Web app, including the loopback port.
+        if (redirectUri == null
+                || !context.getRegisteredClient().getRedirectUris().contains(redirectUri)) {
+            throw new OAuth2AuthorizationCodeRequestAuthenticationException(
+                    new OAuth2Error(OAuth2ErrorCodes.INVALID_REQUEST), null);
+        }
+        OAuth2AuthorizationCodeRequestAuthenticationValidator.DEFAULT_SCOPE_VALIDATOR.accept(context);
     }
 
     @Bean

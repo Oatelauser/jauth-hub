@@ -4,6 +4,8 @@ JAuth Hub 是面向 Web 应用的独立 OAuth 2.1 / OIDC 认证中心，使用 J
 
 当前版本提供本地注册与登录、TOTP 和恢复码、GitHub 和 Google 身份接入、授权同意、OIDC 发现和公钥，以及带受众校验的不透明访问令牌。示例工作台通过服务端会话无跳转续期。用户可以查看并撤销已授权的应用，也可以退出所有设备。[运行完整示例](example-web/README.md) · [账号与管理员配置](docs/LOCAL_ACCOUNT_SETUP.md) · [接入 GitHub 和 Google](docs/UPSTREAM_SIGN_IN.md) · [令牌与撤销](docs/TOKEN_LIFECYCLE.md)
 
+在「开发者中心」可登记自己的机密或公开 Web 应用。管理员通过「接入管理」维护开发者准入、目标 API 和可用权限。[应用登记说明](docs/MANAGED_CLIENTS.md)
+
 ## 本地运行
 
 准备 Java 25 和满足 [前端引擎要求](frontend/package.json) 的 Node.js。从仓库根目录启动后端。

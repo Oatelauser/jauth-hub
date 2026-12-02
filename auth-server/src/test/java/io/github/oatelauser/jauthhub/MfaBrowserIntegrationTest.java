@@ -86,6 +86,7 @@ class MfaBrowserIntegrationTest {
             assertThat(location(ready)).isEqualTo(LOGGED_IN);
             assertThat(ready.headers().allValues("Set-Cookie")).noneMatch(cookie -> cookie.contains("Max-Age="));
             assertThat(json(get(browser, SETTINGS))).containsEntry("enrolled", true);
+            assertThat(get(browser, "/api/admin/catalog").statusCode()).isEqualTo(200);
         }
         try (var browser = browser()) {
             assertThat(location(login(browser, ADMIN))).isEqualTo("/auth/mfa");

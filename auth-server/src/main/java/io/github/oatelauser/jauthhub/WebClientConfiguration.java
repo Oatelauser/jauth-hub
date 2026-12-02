@@ -41,15 +41,18 @@ class WebClientConfiguration {
             @Value("${JAUTH_RESOURCE_CLIENT_SECRET_HASH:}") String resourceSecretHash,
             @Value("${JAUTH_WEB_REDIRECT_URI:http://localhost:8081/login/oauth2/code/jauth}") URI redirect,
             AuthServerProperties properties,
-            TokenLifetimePolicy policy) {
+            TokenLifetimePolicy policy,
+            ManagedClientStore clients,
+            ResourceScopeCatalog catalog) {
         if (webSecretHash.isBlank() && resourceSecretHash.isBlank()) {
-            return new ConfiguredClients(Map.of());
+            return new PersistentRegisteredClients(new ConfiguredClients(Map.of()), clients, catalog, policy);
         }
         verifySecretHash("JAUTH_WEB_CLIENT_SECRET_HASH", webSecretHash);
         verifySecretHash("JAUTH_RESOURCE_CLIENT_SECRET_HASH", resourceSecretHash);
         verifyRedirect(redirect, properties.usesHttps());
-        return new ConfiguredClients(Map.of(
+        var configured = new ConfiguredClients(Map.of(
                 WEB_CLIENT, webClient(webSecretHash, redirect, policy), RESOURCE, resourceClient(resourceSecretHash)));
+        return new PersistentRegisteredClients(configured, clients, catalog, policy);
     }
 
     private RegisteredClient webClient(String secretHash, URI redirect, TokenLifetimePolicy policy) {
@@ -83,7 +86,7 @@ class WebClientConfiguration {
                 .clientSecret(secretHash)
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 // Spring requires a registered grant type. The server exposes no provider for this private type.
-                .authorizationGrantType(new AuthorizationGrantType("urn:jauth:introspection-only"))
+                .authorizationGrantType(PersistentRegisteredClients.INTROSPECTION_ONLY)
                 .build();
     }
 
@@ -115,7 +118,8 @@ class WebClientConfiguration {
     @Bean
     OAuth2TokenCustomizer<OAuth2TokenClaimsContext> resourceAudience(TokenFamilies families) {
         return context -> {
-            context.getClaims().audience(new ArrayList<>(List.of(RESOURCE)));
+            context.getClaims()
+                    .audience(new ArrayList<>(List.of(GrantCatalogPolicy.target(context.getRegisteredClient()))));
             if (AuthorizationGrantType.REFRESH_TOKEN.equals(context.getAuthorizationGrantType())) {
                 capRefreshedAccess(context, families);
             }

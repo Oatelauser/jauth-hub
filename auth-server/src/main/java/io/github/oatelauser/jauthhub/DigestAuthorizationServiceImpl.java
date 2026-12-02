@@ -26,15 +26,18 @@ final class DigestAuthorizationServiceImpl implements OAuth2AuthorizationService
     private static final OAuth2TokenType ID_TOKEN = new OAuth2TokenType(OidcParameterNames.ID_TOKEN);
     private final OAuth2AuthorizationService store;
     private final TokenFamilies families;
+    private final GrantCatalogPolicy catalog;
 
-    DigestAuthorizationServiceImpl(OAuth2AuthorizationService store, TokenFamilies families) {
+    DigestAuthorizationServiceImpl(
+            OAuth2AuthorizationService store, TokenFamilies families, GrantCatalogPolicy catalog) {
         this.store = store;
         this.families = families;
+        this.catalog = catalog;
     }
 
     @Override
     public void save(OAuth2Authorization authorization) {
-        OAuth2Authorization.Builder builder = OAuth2Authorization.from(authorization);
+        OAuth2Authorization.Builder builder = OAuth2Authorization.from(catalog.stamp(authorization));
         var code = authorization.getToken(OAuth2AuthorizationCode.class);
         if (code != null) {
             replaceCode(builder, code.getToken(), storedValue(code.getToken().getTokenValue()));
@@ -84,11 +87,12 @@ final class DigestAuthorizationServiceImpl implements OAuth2AuthorizationService
         boolean bearer =
                 OAuth2TokenType.ACCESS_TOKEN.equals(tokenType) || OAuth2TokenType.REFRESH_TOKEN.equals(tokenType);
         if (!CODE.equals(tokenType) && !bearer && !ID_TOKEN.equals(tokenType)) {
-            return store.findByToken(token, tokenType);
+            var stored = store.findByToken(token, tokenType);
+            return stored != null && catalog.isCurrent(stored) ? stored : null;
         }
         // Rehydrate only the presented value for Spring's token equality checks and keep its metadata.
         OAuth2Authorization stored = store.findByToken(digest(token), tokenType);
-        if (stored == null) {
+        if (stored == null || !catalog.isCurrent(stored)) {
             return null;
         }
         if (bearer && !families.isEffective(stored, Instant.now())) {
