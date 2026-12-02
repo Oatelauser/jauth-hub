@@ -71,9 +71,12 @@ final class BrowserAccountSessions {
         }
         boolean admin = local.getAuthorities().stream().anyMatch(role -> ADMIN_ROLE.equals(role.getAuthority()));
         return activeAccount(local.getName())
-                .filter(account -> account.admin() == admin
-                        && Long.toString(account.version()).equals(details.get(SECURITY_VERSION)))
+                .filter(account -> account.admin() == admin && matchesVersion(details, account.version()))
                 .isPresent();
+    }
+
+    static boolean matchesVersion(Object details, long version) {
+        return details instanceof Map<?, ?> values && Long.toString(version).equals(values.get(SECURITY_VERSION));
     }
 
     void establish(HttpServletRequest request, HttpServletResponse response, Account account, boolean remember) {

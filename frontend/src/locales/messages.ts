@@ -1,3 +1,4 @@
+import { grantsMessages } from './grants'
 import { mfaMessages } from './mfa'
 import { registrationMessages } from './registration'
 
@@ -75,6 +76,7 @@ const zh = {
         unreachable: '暂时无法读取登录方式，请稍后重试。',
       },
     },
+    grants: grantsMessages['zh-CN'],
     mfa: mfaMessages['zh-CN'],
     registration: registrationMessages['zh-CN'],
     retry: '重试',
@@ -176,6 +178,7 @@ const en: typeof zh = {
         unreachable: 'Could not load your sign-in methods. Try again in a moment.',
       },
     },
+    grants: grantsMessages['en-US'],
     mfa: mfaMessages['en-US'],
     registration: registrationMessages['en-US'],
     retry: 'Try again',

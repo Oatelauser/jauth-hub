@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
 import AccountConnectionsView from './pages/AccountConnectionsView.vue'
+import AuthorizedApplicationsView from './pages/AuthorizedApplicationsView.vue'
 import ConsentView from './pages/ConsentView.vue'
 import ExternalSignupView from './pages/ExternalSignupView.vue'
 import LocalSignupView from './pages/LocalSignupView.vue'
@@ -16,6 +17,8 @@ const pages = [
   { path: '/register', title: messages.auth.registration.title, component: LocalSignupView },
   { path: '/register/verify', title: messages.auth.registration.verifyTitle, component: VerifyRegistrationView },
   { path: '/account/connections', title: messages.auth.connections.title, component: AccountConnectionsView },
+  { path: '/account/apps', title: messages.auth.grants.applications.title, component: AuthorizedApplicationsView },
+  { path: '/account/applications', title: messages.auth.grants.applications.title, component: AuthorizedApplicationsView },
   { path: '/auth/mfa', title: messages.auth.mfa.challengeTitle, component: MfaChallengeView },
   { path: '/auth/mfa/setup', title: messages.auth.mfa.setupTitle, component: MfaSetupView },
 ]

@@ -1,13 +1,13 @@
 package io.github.oatelauser.jauthhub.example;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -21,11 +21,11 @@ final class ExampleSiteController {
 
     private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
 
-    private final OAuth2AuthorizedClientRepository clients;
+    private final ExampleAuthorizedClients clients;
     private final RestClient resources;
     private final URI profileUri;
 
-    ExampleSiteController(OAuth2AuthorizedClientRepository clients, @Value("${example.api-origin}") URI apiOrigin) {
+    ExampleSiteController(ExampleAuthorizedClients clients, @Value("${example.api-origin}") URI apiOrigin) {
         this.clients = clients;
         this.profileUri = resourceOrigin(apiOrigin).resolve(ExampleResourceController.PROFILE_PATH);
         this.resources =
@@ -46,11 +46,10 @@ final class ExampleSiteController {
             OAuth2AuthenticationToken authentication,
             @AuthenticationPrincipal OidcUser user,
             HttpServletRequest request,
+            HttpServletResponse response,
             Model model) {
-        OAuth2AuthorizedClient client = clients.loadAuthorizedClient(
-                authentication.getAuthorizedClientRegistrationId(), authentication, request);
+        OAuth2AuthorizedClient client = clients.access(authentication, request, response);
         if (client == null) {
-            request.getSession().invalidate();
             return "redirect:/";
         }
         model.addAttribute("apiReady", canReadProfile(client, user.getSubject()));

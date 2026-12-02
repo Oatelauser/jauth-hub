@@ -11,7 +11,7 @@ import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoCon
  * @author JAuth Hub contributors
  */
 @SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
-@EnableConfigurationProperties({AuthServerProperties.class, BrowserSessionPolicy.class})
+@EnableConfigurationProperties({AuthServerProperties.class, BrowserSessionPolicy.class, TokenLifetimePolicy.class})
 public class AuthServerApplication {
 
     public static void main(String[] args) {

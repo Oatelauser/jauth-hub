@@ -10,14 +10,19 @@ import {
   type ProviderId,
 } from '../api/authorization'
 import { formatProviderName, messages } from '../locales/messages'
+import ConfirmAccountAction from './ConfirmAccountAction.vue'
 import MfaSettingsPanel from './MfaSettingsPanel.vue'
 
 const copy = messages.auth.connections
+const sessionsCopy = messages.auth.grants.sessions
 const query = new URLSearchParams(window.location.search)
 const error = query.get('error')
 const initialError = error === 'password' || error === 'unavailable' || error === 'conflict' || error === 'expired'
   ? copy.errors[error] : undefined
 const bound = query.get('bound')
+const sessionError = query.get('session')
+const sessionNotice = sessionError === 'unavailable' || sessionError === 'expired'
+  ? sessionsCopy.errors[sessionError] : undefined
 const account = ref<AccountProviders>()
 const fields = ref<CsrfFields>()
 const loading = ref(false)
@@ -25,6 +30,7 @@ const issue = ref<'unauthorized' | 'unreachable'>()
 const selected = ref<ProviderId>()
 const password = ref<HTMLInputElement>()
 const submitting = ref<'bind' | 'logout'>()
+const confirmAllDevices = ref(false)
 const chosenProvider = computed(() => account.value?.providers.find(provider => provider.id === selected.value))
 const newlyLinked = computed(() => account.value?.providers.find(provider =>
   isProviderId(bound) && provider.id === bound && provider.bound,
@@ -92,6 +98,7 @@ onMounted(loadConnections)
     </div>
 
     <template v-else-if="account && fields">
+      <a class="flow-link" href="/account/apps">{{ messages.auth.grants.applications.title }}</a>
       <p class="flow-intro">{{ copy.description }}</p>
       <p v-if="initialError" class="flow-message" data-tone="error" role="alert">{{ initialError }}</p>
       <p v-else-if="newlyLinked" class="flow-message" role="status">
@@ -163,12 +170,36 @@ onMounted(loadConnections)
       </form>
 
       <MfaSettingsPanel :csrf="fields" />
-      <form class="connection-session-action" method="post" action="/api/session/logout" @submit="submitLogout">
-        <input type="hidden" :name="fields.parameterName" :value="fields.token">
-        <ElButton class="flow-button secondary-button" native-type="submit" :aria-disabled="!!submitting">
-          {{ submitting === 'logout' ? copy.signingOut : copy.logout }}
-        </ElButton>
-      </form>
+      <section class="connection-session" aria-labelledby="sessions-title">
+        <h2 id="sessions-title">{{ sessionsCopy.title }}</h2>
+        <p v-if="sessionNotice" class="flow-message" data-tone="error" role="alert">{{ sessionNotice }}</p>
+        <div class="flow-actions session-actions">
+          <form method="post" action="/api/session/logout" @submit="submitLogout">
+            <input type="hidden" :name="fields.parameterName" :value="fields.token">
+            <ElButton class="flow-button secondary-button" native-type="submit" :aria-disabled="!!submitting">
+              {{ submitting === 'logout' ? copy.signingOut : copy.logout }}
+            </ElButton>
+          </form>
+          <ElButton
+            class="flow-button secondary-button"
+            aria-haspopup="dialog"
+            :disabled="!!submitting"
+            @click="confirmAllDevices = true"
+          >
+            {{ sessionsCopy.everywhere }}
+          </ElButton>
+        </div>
+      </section>
+      <ConfirmAccountAction
+        v-if="confirmAllDevices"
+        :title="sessionsCopy.confirmTitle"
+        :impact="sessionsCopy.impact"
+        :csrf="fields"
+        action="/api/account/sessions/revoke-all"
+        :confirm-label="sessionsCopy.everywhere"
+        :pending-label="sessionsCopy.signingOut"
+        @close="confirmAllDevices = false"
+      />
     </template>
   </section>
 </template>
@@ -219,7 +250,18 @@ onMounted(loadConnections)
   font-size: 1.125rem;
 }
 
-.connection-session-action {
-  margin-block-start: var(--space-xs);
+.connection-session {
+  margin-block-start: var(--space-md);
+  padding-block-start: var(--space-sm);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.connection-session h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.session-actions {
+  justify-content: flex-start;
 }
 </style>

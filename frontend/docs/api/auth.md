@@ -23,6 +23,16 @@
 - 待开户的 `eligibility` 取值为 `ready`、`closed` 或 `verified_email_required`。仅 `ready` 提供确认表单，用户只需填写本地用户名。无邮件部署的开户可以没有 `maskedEmail`。确认和取消都携带页面读取时的 `confirmationId`，到期或被新请求替换后返回 `error=expired`。开户页还会根据 `error=username|conflict|unavailable` 显示后端失败原因。
 - 绑定只向可使用本地密码重新认证的会话提供，并列出已绑定但停用的第三方身份。回传 `bound` 与已绑定的实际状态匹配后显示成功提示。`error=password|unavailable|conflict|expired` 对应绑定失败提示。
 
+## 应用授权与会话
+
+| 接口 | 请求 | 响应 |
+| --- | --- | --- |
+| `GET /api/account/authorizations` | 已登录会话 | `applications` 数组。每项含 `id`、`clientId`、`name`、`scopes` 和可为空的 `lastUsedAt`。未登录返回 401 |
+| `POST /api/account/authorizations/revoke` | 用户确认后通过表单提交所选授权的 `id` 与当前 CSRF 字段 | 返回 `/account/apps?revoked`，或 `/account/apps?error=expired\|unavailable` |
+| `POST /api/account/sessions/revoke-all` | 用户确认后通过表单提交当前 CSRF 字段 | 返回 `/login?all-devices`，或 `/account/connections?session=expired\|unavailable` |
+
+撤销应用授权后重新读取列表。全设备退出后使用登录页显示结果。应用授权记录可供重新登录后使用。
+
 ## 双重验证
 
 | 接口 | 请求 | 响应 |

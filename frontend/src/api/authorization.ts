@@ -41,6 +41,18 @@ export interface AccountProviders {
   canConfirmWithPassword: boolean
 }
 
+export interface AuthorizedApplication {
+  id: string
+  clientId: string
+  name: string
+  scopes: string[]
+  lastUsedAt: string | null
+}
+
+interface AuthorizedApplications {
+  applications: AuthorizedApplication[]
+}
+
 export interface ExternalSignup {
   confirmationId: string
   providerName: string
@@ -128,6 +140,16 @@ function hasText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
+function isAuthorizedApplication(value: unknown): value is AuthorizedApplication {
+  return isRecord(value) && hasText(value.id) && hasText(value.clientId) && hasText(value.name)
+    && Array.isArray(value.scopes) && value.scopes.every(hasText)
+    && (value.lastUsedAt === null || (hasText(value.lastUsedAt) && Number.isFinite(Date.parse(value.lastUsedAt))))
+}
+
+function isAuthorizedApplications(value: unknown): value is AuthorizedApplications {
+  return isRecord(value) && Array.isArray(value.applications) && value.applications.every(isAuthorizedApplication)
+}
+
 function isMfaInteraction(value: unknown): value is MfaInteraction {
   return isRecord(value) && hasText(value.interactionId)
     && typeof value.stage === 'string'
@@ -182,6 +204,10 @@ export function getLoginProviders(): Promise<FlowResult<LoginProvider[]>> {
 
 export function getAccountProviders(): Promise<FlowResult<AccountProviders>> {
   return getFlowJson('/api/account/upstream', isAccountProviders)
+}
+
+export function getAuthorizedApplications(): Promise<FlowResult<AuthorizedApplications>> {
+  return getFlowJson('/api/account/authorizations', isAuthorizedApplications)
 }
 
 export function getExternalSignup(): Promise<FlowResult<ExternalSignup>> {

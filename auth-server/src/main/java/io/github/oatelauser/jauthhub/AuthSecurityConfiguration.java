@@ -23,6 +23,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationConsentAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
@@ -50,7 +51,8 @@ class AuthSecurityConfiguration {
             RegisteredClientRepository clients,
             JdbcTemplate jdbc,
             PlatformTransactionManager transactionManager,
-            BrowserAccountSessions browserAccounts)
+            BrowserAccountSessions browserAccounts,
+            AuthorizationAccountGuard accountGuard)
             throws Exception {
         http.oauth2AuthorizationServer(server -> {
             server.oidc(Customizer.withDefaults());
@@ -58,7 +60,7 @@ class AuthSecurityConfiguration {
             server.authorizationEndpoint(
                     endpoint -> endpoint.consentPage(properties.issuer() + BrowserAuthorizationJourney.CONSENT_PATH)
                             .authenticationProviders(providers -> installConsentProvider(
-                                    providers, authorizations, clients, jdbc, transactionManager)));
+                                    providers, authorizations, clients, jdbc, transactionManager, accountGuard)));
             webProtocol.configure(server);
         });
         http.exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
@@ -110,9 +112,18 @@ class AuthSecurityConfiguration {
                         "/api/session/external-signup/cancel")
                 .permitAll()
                 .requestMatchers(
-                        HttpMethod.GET, "/api/authorization/consent", "/api/account/upstream", "/api/account/mfa")
+                        HttpMethod.GET,
+                        "/api/authorization/consent",
+                        "/api/account/upstream",
+                        "/api/account/mfa",
+                        "/api/account/authorizations")
                 .authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/account/upstream/{provider}/bind", "/api/account/mfa/start")
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/account/upstream/{provider}/bind",
+                        "/api/account/mfa/start",
+                        "/api/account/authorizations/revoke",
+                        "/api/account/sessions/revoke-all")
                 .authenticated()
                 .anyRequest()
                 .denyAll());
@@ -159,10 +170,18 @@ class AuthSecurityConfiguration {
             OAuth2AuthorizationService authorizations,
             RegisteredClientRepository clients,
             JdbcTemplate jdbc,
-            PlatformTransactionManager transactionManager) {
-        providers.replaceAll(provider -> provider instanceof OAuth2AuthorizationConsentAuthenticationProvider
-                ? new BrowserConsentProvider(provider, authorizations, clients, jdbc, transactionManager)
-                : provider);
+            PlatformTransactionManager transactionManager,
+            AuthorizationAccountGuard accountGuard) {
+        providers.replaceAll(provider -> {
+            if (provider instanceof OAuth2AuthorizationConsentAuthenticationProvider) {
+                return new BrowserConsentProvider(
+                        provider, authorizations, clients, jdbc, transactionManager, accountGuard);
+            }
+            if (provider instanceof OAuth2AuthorizationCodeRequestAuthenticationProvider) {
+                return accountGuard.protectAuthorizationRequest(provider);
+            }
+            return provider;
+        });
     }
 
     @Bean

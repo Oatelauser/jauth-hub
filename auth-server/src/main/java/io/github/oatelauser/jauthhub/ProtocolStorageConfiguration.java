@@ -15,8 +15,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProtocolStorageConfiguration {
 
     @Bean
-    OAuth2AuthorizationService authorizations(JdbcTemplate jdbc, RegisteredClientRepository clients) {
-        return new DigestAuthorizationServiceImpl(new JdbcOAuth2AuthorizationService(jdbc, clients));
+    TokenFamilies tokenFamilies(JdbcTemplate jdbc, TokenLifetimePolicy policy) {
+        return new TokenFamilies(jdbc, policy);
+    }
+
+    @Bean
+    OAuth2AuthorizationService authorizations(
+            JdbcTemplate jdbc, RegisteredClientRepository clients, TokenFamilies families) {
+        return new DigestAuthorizationServiceImpl(new JdbcOAuth2AuthorizationService(jdbc, clients), families);
     }
 
     @Bean
@@ -26,7 +32,11 @@ class ProtocolStorageConfiguration {
 
     @Bean
     WebProtocol webProtocol(
-            JdbcTemplate jdbc, PlatformTransactionManager transactions, OAuth2AuthorizationService authorizations) {
-        return new WebProtocol(jdbc, new TransactionTemplate(transactions), authorizations);
+            PlatformTransactionManager transactions,
+            OAuth2AuthorizationService authorizations,
+            TokenFamilies families,
+            AuthorizationAccountGuard accountGuard,
+            AccountGrants grants) {
+        return new WebProtocol(new TransactionTemplate(transactions), authorizations, families, accountGuard, grants);
     }
 }

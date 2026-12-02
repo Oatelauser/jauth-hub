@@ -3,7 +3,6 @@ package io.github.oatelauser.jauthhub;
 import java.util.List;
 import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -32,18 +31,21 @@ final class BrowserConsentProvider implements AuthenticationProvider {
     private final RegisteredClientRepository clients;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final AuthorizationAccountGuard accountGuard;
 
     BrowserConsentProvider(
             AuthenticationProvider delegate,
             OAuth2AuthorizationService authorizations,
             RegisteredClientRepository clients,
             JdbcTemplate jdbc,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            AuthorizationAccountGuard accountGuard) {
         this.delegate = delegate;
         this.authorizations = authorizations;
         this.clients = clients;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.accountGuard = accountGuard;
     }
 
     @Override
@@ -66,18 +68,18 @@ final class BrowserConsentProvider implements AuthenticationProvider {
     }
 
     private Decision recordDecision(OAuth2AuthorizationConsentAuthenticationToken consent) {
+        Authentication principal = (Authentication) consent.getPrincipal();
+        if (!accountGuard.lockCurrent(principal)) {
+            throw protocolError(OAuth2ErrorCodes.INVALID_REQUEST, null);
+        }
         // Serialize updates to a pending grant before Spring re-reads the state and consumes it.
         List<String> locked = jdbc.queryForList(
                 "select id from oauth2_authorization where state = ? for update", String.class, consent.getState());
         OAuth2Authorization pending = authorizations.findByToken(consent.getState(), STATE_TOKEN);
-        Authentication principal = (Authentication) consent.getPrincipal();
         RegisteredClient client = clients.findByClientId(consent.getClientId());
         if (locked.size() != 1
                 || pending == null
                 || !locked.getFirst().equals(pending.getId())
-                || principal == null
-                || !principal.isAuthenticated()
-                || principal instanceof AnonymousAuthenticationToken
                 || !pending.getPrincipalName().equals(principal.getName())
                 || client == null
                 || !pending.getRegisteredClientId().equals(client.getId())) {

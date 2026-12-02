@@ -12,6 +12,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
@@ -38,24 +40,26 @@ class WebClientConfiguration {
             @Value("${JAUTH_WEB_CLIENT_SECRET_HASH:}") String webSecretHash,
             @Value("${JAUTH_RESOURCE_CLIENT_SECRET_HASH:}") String resourceSecretHash,
             @Value("${JAUTH_WEB_REDIRECT_URI:http://localhost:8081/login/oauth2/code/jauth}") URI redirect,
-            AuthServerProperties properties) {
+            AuthServerProperties properties,
+            TokenLifetimePolicy policy) {
         if (webSecretHash.isBlank() && resourceSecretHash.isBlank()) {
             return new ConfiguredClients(Map.of());
         }
         verifySecretHash("JAUTH_WEB_CLIENT_SECRET_HASH", webSecretHash);
         verifySecretHash("JAUTH_RESOURCE_CLIENT_SECRET_HASH", resourceSecretHash);
         verifyRedirect(redirect, properties.usesHttps());
-        return new ConfiguredClients(
-                Map.of(WEB_CLIENT, webClient(webSecretHash, redirect), RESOURCE, resourceClient(resourceSecretHash)));
+        return new ConfiguredClients(Map.of(
+                WEB_CLIENT, webClient(webSecretHash, redirect, policy), RESOURCE, resourceClient(resourceSecretHash)));
     }
 
-    private RegisteredClient webClient(String secretHash, URI redirect) {
+    private RegisteredClient webClient(String secretHash, URI redirect, TokenLifetimePolicy policy) {
         return RegisteredClient.withId(WEB_CLIENT)
                 .clientId(WEB_CLIENT)
                 .clientName("云帆工作台")
                 .clientSecret(secretHash)
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
                 .redirectUri(redirect.toString())
                 .scope(OidcScopes.OPENID)
                 .scope(READ_SCOPE)
@@ -65,8 +69,10 @@ class WebClientConfiguration {
                         .build())
                 .tokenSettings(TokenSettings.builder()
                         .authorizationCodeTimeToLive(Duration.ofMinutes(5))
-                        .accessTokenTimeToLive(Duration.ofMinutes(10))
+                        .accessTokenTimeToLive(policy.accessLifetime())
                         .accessTokenFormat(OAuth2TokenFormat.REFERENCE)
+                        .refreshTokenTimeToLive(policy.refreshIdle())
+                        .reuseRefreshTokens(false)
                         .build())
                 .build();
     }
@@ -107,8 +113,30 @@ class WebClientConfiguration {
     }
 
     @Bean
-    OAuth2TokenCustomizer<OAuth2TokenClaimsContext> resourceAudience() {
-        return context -> context.getClaims().audience(new ArrayList<>(List.of(RESOURCE)));
+    OAuth2TokenCustomizer<OAuth2TokenClaimsContext> resourceAudience(TokenFamilies families) {
+        return context -> {
+            context.getClaims().audience(new ArrayList<>(List.of(RESOURCE)));
+            if (AuthorizationGrantType.REFRESH_TOKEN.equals(context.getAuthorizationGrantType())) {
+                capRefreshedAccess(context, families);
+            }
+        };
+    }
+
+    private static void capRefreshedAccess(OAuth2TokenClaimsContext context, TokenFamilies families) {
+        var authorization = context.getAuthorization();
+        if (authorization == null) {
+            throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+        }
+        Instant deadline = families.deadline(authorization.getId())
+                .orElseThrow(() -> new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT));
+        context.getClaims().claims(claims -> {
+            if (claims.get(JwtClaimNames.IAT) instanceof Instant issuedAt && !deadline.isAfter(issuedAt)) {
+                throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+            }
+            if (claims.get(JwtClaimNames.EXP) instanceof Instant expires && deadline.isBefore(expires)) {
+                claims.put(JwtClaimNames.EXP, deadline);
+            }
+        });
     }
 
     @Bean

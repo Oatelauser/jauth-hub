@@ -11,6 +11,7 @@ const copy = messages.auth.login
 const query = new URLSearchParams(window.location.search)
 const invalidCredentials = query.has('error')
 const expired = query.has('expired')
+const signedOutAllDevices = query.has('all-devices')
 const upstream = query.get('upstream')
 const upstreamMessage = upstream === 'expired' ? copy.upstreamExpired
   : upstream === 'disabled' ? copy.upstreamDisabled
@@ -79,6 +80,9 @@ onMounted(() => {
       <p v-else-if="invalidCredentials" class="flow-message" data-tone="error" role="alert">{{ copy.invalid }}</p>
       <p v-else-if="upstreamMessage" class="flow-message" data-tone="error" role="alert">{{ upstreamMessage }}</p>
       <p v-else-if="fields?.authenticated" class="flow-message" role="status">{{ copy.signedIn }}</p>
+      <p v-else-if="fields && signedOutAllDevices" class="flow-message" role="status">
+        {{ messages.auth.grants.sessions.signedOut }}
+      </p>
       <p v-else class="intro">{{ copy.description }}</p>
 
       <form

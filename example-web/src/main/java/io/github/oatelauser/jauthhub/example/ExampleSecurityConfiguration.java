@@ -2,6 +2,7 @@ package io.github.oatelauser.jauthhub.example;
 
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.ServletListenerRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -11,7 +12,9 @@ import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.client.RefreshTokenOAuth2AuthorizedClientProvider;
 import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizationCodeTokenResponseClient;
+import org.springframework.security.oauth2.client.endpoint.RestClientRefreshTokenTokenResponseClient;
 import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -28,6 +31,7 @@ import org.springframework.security.web.authentication.LoginUrlAuthenticationEnt
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.HttpSessionMutexListener;
 
 @Configuration(proxyBeanMethods = false)
 class ExampleSecurityConfiguration {
@@ -83,9 +87,30 @@ class ExampleSecurityConfiguration {
         return new HttpSessionOAuth2AuthorizedClientRepository();
     }
 
+    @Bean
+    ServletListenerRegistrationBean<HttpSessionMutexListener> authorizedClientSessionMutex() {
+        return new ServletListenerRegistrationBean<>(new HttpSessionMutexListener());
+    }
+
+    @Bean
+    RefreshTokenOAuth2AuthorizedClientProvider refreshTokens() {
+        var exchange = new RestClientRefreshTokenTokenResponseClient();
+        exchange.setRestClient(tokenEndpointClient());
+        var provider = new RefreshTokenOAuth2AuthorizedClientProvider();
+        provider.setAccessTokenResponseClient(exchange);
+        provider.setClockSkew(ExampleAuthorizedClients.REFRESH_MARGIN);
+        return provider;
+    }
+
     private RestClientAuthorizationCodeTokenResponseClient codeExchange() {
+        var exchange = new RestClientAuthorizationCodeTokenResponseClient();
+        exchange.setRestClient(tokenEndpointClient());
+        return exchange;
+    }
+
+    private RestClient tokenEndpointClient() {
         var errors = new OAuth2ErrorResponseErrorHandler();
-        var rest = RestClient.builder()
+        return RestClient.builder()
                 .requestFactory(new ExampleHttpTransport())
                 .configureMessageConverters(converters -> converters
                         .addCustomConverter(new FormHttpMessageConverter())
@@ -94,9 +119,6 @@ class ExampleSecurityConfiguration {
                         HttpStatusCode::isError,
                         (request, response) -> errors.handleError(request.getURI(), request.getMethod(), response))
                 .build();
-        var exchange = new RestClientAuthorizationCodeTokenResponseClient();
-        exchange.setRestClient(rest);
-        return exchange;
     }
 
     private OidcUserService idTokenIdentity() {

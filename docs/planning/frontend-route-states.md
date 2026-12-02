@@ -12,7 +12,7 @@ Vue 3、TypeScript 和 Vite 用于四类入口共用的独立前端工程。采�
 
 按用户提供的 `ai-front-spec` 工作树参考 `docs/rules/` 中的 `FRONTEND_CONVENTIONS.md`、`AI_COMPONENT_CATALOG.md`、`AI_FRONTEND_TASK.md` 和 `AI_ACCEPTANCE_EVIDENCE.md`。
 
-- 账号、开发者、管理 API 按需复用 spring-plus 的响应模型与方法授权。页面按 HTTP 状态区分输入错误和权限拒绝。协议端点输出 Spring Security 的 OAuth/OIDC 报文与重定向。实际采用的 starter 在 JVM 与 Native 下均须验证。[公共库接入决定](https://github.com/Oatelauser/jauth-hub/issues/11#issuecomment-7315409998)
+- 账号、开发者、管理 API 按需复用 spring-plus 的响应模型与方法授权。页面按 HTTP 状态区分输入错误和权限拒绝。协议端点输出 Spring Security 的 OAuth/OIDC 报文与重定向。实际采用的 starter 须用 Java 25 JVM 发行包验证。[公共库接入决定](https://github.com/Oatelauser/jauth-hub/issues/11#issuecomment-7315409998)
 - 页面通过适配层把 API 返回的数据转换成展示模型。图标使用统一入口；组件通过语义化主题值使用品牌色和间距。
 - 已授权应用、会话和开发者应用列表分别展示加载、空、错误和无权限状态。例如撤销最后一项授权后显示空列表，读取失败时保留重试入口。
 - 原型审核时在桌面与手机走查登录、二次验证、同意与拒绝流程，检查焦点、长权限名和错误提示。开发联调时使用非生产账号，从页面验证成功、失败、权限拒绝和刷新后的服务端状态，脱敏后留存证据。
