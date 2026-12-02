@@ -22,13 +22,14 @@ npm ci
 npm run dev
 ```
 
-回到仓库根目录。通过本机受保护的环境配置注入 `JAUTH_GITHUB_CLIENT_ID` 与 `JAUTH_GITHUB_CLIENT_SECRET`，以及 `JAUTH_GOOGLE_CLIENT_ID` 与 `JAUTH_GOOGLE_CLIENT_SECRET`。每个提供方的客户端 ID 与密钥须成对设置。密钥仅在 Java 服务端使用。
+在未加载其他部署配置的终端回到仓库根目录。通过本机受保护的环境配置注入 `JAUTH_GITHUB_CLIENT_ID` 与 `JAUTH_GITHUB_CLIENT_SECRET`，以及 `JAUTH_GOOGLE_CLIENT_ID` 与 `JAUTH_GOOGLE_CLIENT_SECRET`。每个提供方的客户端 ID 与密钥须成对设置。密钥仅在 Java 服务端使用。
 
-在该终端设置以下本地演示参数并启动后端。此处显式开启首次开户，使用无需邮箱的独立抛弃型演示库。生产开户按默认关闭策略及实际邮件要求配置。
+在该终端设置以下本地演示参数并启动后端。演示显式开启首次开户，使用独立的本地数据库，开户无需邮箱。生产开户按默认关闭策略及实际邮件要求配置。
 
 ```powershell
 $env:JAUTH_ISSUER = 'http://127.0.0.1:5173'
 $env:JAUTH_DATA_DIR = './data/upstream-demo'
+$env:JAUTH_DB_URL = 'jdbc:h2:file:./data/upstream-demo/jauth'
 $env:JAUTH_ACCOUNT_MAIL_POLICY = 'no-mail'
 $env:JAUTH_EXTERNAL_SIGNUP_ENABLED = 'true'
 java -jar auth-server/target/auth-server-0.1.0-SNAPSHOT.jar
@@ -36,6 +37,7 @@ java -jar auth-server/target/auth-server-0.1.0-SNAPSHOT.jar
 
 ```sh
 export JAUTH_ISSUER=http://127.0.0.1:5173 JAUTH_DATA_DIR=./data/upstream-demo
+export JAUTH_DB_URL=jdbc:h2:file:./data/upstream-demo/jauth
 export JAUTH_ACCOUNT_MAIL_POLICY=no-mail JAUTH_EXTERNAL_SIGNUP_ENABLED=true
 java -jar auth-server/target/auth-server-0.1.0-SNAPSHOT.jar
 ```
@@ -52,4 +54,12 @@ java -jar auth-server/target/auth-server-0.1.0-SNAPSHOT.jar
 
 ```sh
 node scripts/check-upstream-demo.mjs http://127.0.0.1:5173 github google
+```
+
+## 暂无测试客户端
+
+可以先用本地模拟 OIDC 提供方运行后端集成演示，无需 GitHub 或 Google 账号。演示通过 HTTPS 发现提供方、发起授权、兑换授权码、验证签名，并检查首次开户与再次登录时复用本地账号。要在浏览器体验业务站点的登录和授权，运行[示例工作台](../example-web/README.md)。
+
+```sh
+./mvnw -pl auth-server -am test -Dtest=ManagedOidcSignInIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
