@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
@@ -29,7 +30,9 @@ import java.util.Base64;
 final class SigningKeys {
 
     private static final String RSA = "RSA";
+    private static final String POSIX = "posix";
     private static final int RSA_KEY_BITS = 2048;
+    private static final int MAX_MOUNTED_KEY_BYTES = 16 * 1024;
     private static final String PEM_START = "-----BEGIN PRIVATE KEY-----";
     private static final String PEM_END = "-----END PRIVATE KEY-----";
     private static final String LOCAL_KEY_FILE = "signing-key.pem";
@@ -48,6 +51,31 @@ final class SigningKeys {
             return readKey(keyFile);
         } catch (IOException | GeneralSecurityException | JOSEException | IllegalArgumentException ex) {
             throw new IllegalStateException("Could not load a PKCS#8 RSA signing key of at least 2048 bits", ex);
+        }
+    }
+
+    static RSAKey loadMounted(Path file) {
+        try {
+            if (!Files.isRegularFile(file) || Files.size(file) > MAX_MOUNTED_KEY_BYTES) {
+                throw new IllegalStateException("Signing key mount must contain a bounded regular PEM file");
+            }
+            requireProtectedMount(file);
+            return readKey(file);
+        } catch (IOException | GeneralSecurityException | JOSEException | IllegalArgumentException exception) {
+            throw new IllegalStateException("Could not read the protected RSA signing key mount", exception);
+        }
+    }
+
+    private static void requireProtectedMount(Path file) throws IOException {
+        if (!file.getFileSystem().supportedFileAttributeViews().contains(POSIX)) {
+            return;
+        }
+        var mode = Files.getPosixFilePermissions(file);
+        if (mode.contains(PosixFilePermission.GROUP_WRITE)
+                || mode.contains(PosixFilePermission.OTHERS_READ)
+                || mode.contains(PosixFilePermission.OTHERS_WRITE)
+                || mode.contains(PosixFilePermission.OTHERS_EXECUTE)) {
+            throw new IllegalStateException("Signing private key files must restrict group writes and other access");
         }
     }
 
@@ -80,7 +108,7 @@ final class SigningKeys {
         if (Files.exists(keyFile, LinkOption.NOFOLLOW_LINKS)) {
             return keyFile;
         }
-        boolean posix = directory.getFileSystem().supportedFileAttributeViews().contains("posix");
+        boolean posix = directory.getFileSystem().supportedFileAttributeViews().contains(POSIX);
         Files.createDirectories(directory, permissions(posix, "rwx------"));
         // The lock and atomic move prevent parallel startups and interrupted writes from replacing a published key.
         try (FileChannel channel = FileChannel.open(

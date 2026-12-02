@@ -11,16 +11,25 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
@@ -63,6 +72,46 @@ class AuthServerIntegrationTest {
                 var server = start()) {
             assertThat(publicKey(http, server)).isEqualTo(firstKey);
             assertStoredSession(server.getBean(JdbcIndexedSessionRepository.class), sessionId);
+        }
+    }
+
+    @Test
+    void configuredEncoderSignsWithTheActiveKeyWhenTheEndpointContainsTwoPublicKeys() throws Exception {
+        var first = mountedKey("current");
+        var next = mountedKey("next");
+        Path command = dataDir.resolve("stage.properties");
+        Files.writeString(command, "operationId=" + UUID.randomUUID() + "\naction=stage\nkeyFile=next.pem\n");
+        try (var http = HttpClient.newHttpClient();
+                var server = start(
+                        "--jauth.signing.key-directory=" + dataDir,
+                        "--jauth.signing-key-file=" + first,
+                        "--jauth.signing.operation-file=" + command)) {
+            var response = get(http, server, JWKS);
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Cache-Control")).contains("max-age=300, public");
+            var keys = JWKSet.parse(response.body()).getKeys();
+            String firstKid = SigningKeys.loadMounted(first).getKeyID();
+            assertThat(keys)
+                    .noneMatch(JWK::isPrivate)
+                    .extracting(JWK::getKeyID)
+                    .containsExactlyInAnyOrder(
+                            firstKid, SigningKeys.loadMounted(next).getKeyID());
+
+            Instant now = Instant.now();
+            var claims = JwtClaimsSet.builder()
+                    .issuer(LOCAL_ISSUER)
+                    .subject("fixture-subject")
+                    .issuedAt(now)
+                    .expiresAt(now.plus(SigningKeyProperties.ID_TOKEN_LIFETIME))
+                    .build();
+            var jwt = server.getBean(JwtEncoder.class)
+                    .encode(JwtEncoderParameters.from(
+                            JwsHeader.with(SignatureAlgorithm.RS256).build(), claims));
+            assertThat(jwt.getHeaders()).containsEntry("kid", firstKid);
+            assertThat(server.getBean(JwtDecoder.class)
+                            .decode(jwt.getTokenValue())
+                            .getSubject())
+                    .isEqualTo("fixture-subject");
         }
     }
 
@@ -142,6 +191,7 @@ class AuthServerIntegrationTest {
     private JWK publicKey(HttpClient http, ServletWebServerApplicationContext server) throws Exception {
         var response = get(http, server, JWKS);
         assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("max-age=300, public");
         List<JWK> keys = JWKSet.parse(response.body()).getKeys();
         assertThat(keys).singleElement().satisfies(key -> {
             assertThat(key.getKeyID()).isNotBlank();
@@ -149,6 +199,12 @@ class AuthServerIntegrationTest {
             assertThat(key.isPrivate()).isFalse();
         });
         return keys.getFirst();
+    }
+
+    private Path mountedKey(String name) throws Exception {
+        Path generated = dataDir.resolve(name);
+        SigningKeys.load(new AuthServerProperties(URI.create(LOCAL_ISSUER), generated, ""));
+        return Files.move(generated.resolve("signing-key.pem"), dataDir.resolve(name + ".pem"));
     }
 
     private <S extends Session> String persistSession(SessionRepository<S> repository) {

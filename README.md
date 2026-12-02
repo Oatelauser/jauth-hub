@@ -40,6 +40,7 @@ curl -fsS http://localhost:5173/oauth2/jwks
 | `JAUTH_DB_URL` | PostgreSQL 的 JDBC 地址。设置后使用该数据源执行迁移，连接失败时停止启动。 |
 | `JAUTH_DB_USERNAME`、`JAUTH_DB_PASSWORD` | 数据库连接凭据，由部署环境注入。 |
 | `JAUTH_SIGNING_KEY_FILE` | HTTPS 部署挂载的 PKCS#8 RSA 私钥 PEM 文件。在启动前为进程配置读取权限，多实例使用同一份签名材料。 |
+| `JAUTH_SIGNING_KEY_DIRECTORY` | 启用多实例共享签名密钥目录与自动轮转。操作见[签名密钥轮转](docs/SIGNING_KEY_ROTATION.md)。 |
 | `JAUTH_DEV_BACKEND` | 开发时可覆盖的 Vite 后端地址，默认 `http://127.0.0.1:8080`。 |
 
 使用 `npm run build` 构建独立静态包。将 `frontend/dist` 发布到 HTTPS 入口，参考 [Nginx 路由示例](deploy/nginx/jauth-locations.conf) 将标准端点、上游回调和 API 代理给 JVM。H2 文件库适用于单实例，共享数据库部署使用 PostgreSQL。数据库密码和签名私钥放在工作区之外，备份密钥时同步保护访问权限。

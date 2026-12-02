@@ -1,6 +1,5 @@
 package io.github.oatelauser.jauthhub;
 
-import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import jakarta.servlet.DispatcherType;
@@ -80,7 +79,9 @@ class AuthSecurityConfiguration {
                 BrowserAuthorizationJourney.matcher(HttpMethod.GET)));
         http.requestCache(AbstractHttpConfigurer::disable);
         http.cors(cors -> cors.configurationSource(publicCors));
-        http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)));
+        http.headers(headers -> headers.cacheControl(cache -> cache.disable())
+                .addHeaderWriter(SigningKeyConfiguration::writeProtocolCache)
+                .referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)));
         http.authorizeHttpRequests(requests -> requests.anyRequest().authenticated());
         http.csrf(csrf -> csrf.withObjectPostProcessor(new ObjectPostProcessor<CsrfFilter>() {
             @Override
@@ -286,12 +287,6 @@ class AuthSecurityConfiguration {
         return AuthorizationServerSettings.builder()
                 .issuer(properties.issuer().toString())
                 .build();
-    }
-
-    @Bean
-    JWKSource<SecurityContext> signingKeys(AuthServerProperties properties) {
-        JWKSet keySet = new JWKSet(SigningKeys.load(properties));
-        return (selector, context) -> selector.select(keySet);
     }
 
     @Bean
