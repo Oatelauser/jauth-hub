@@ -190,6 +190,7 @@ class RestorePreparationIntegrationTest {
         assertRestoredRecordsStillRequireReview(jdbc);
 
         replayFromAuthoritativeRecords(jdbc);
+        seedExternalSignupProof(jdbc);
         jdbc.update("""
                 insert into oauth2_authorization (id, registered_client_id, principal_name, authorization_grant_type)
                 values (?, 'copied-app', ?, 'authorization_code')
@@ -245,6 +246,7 @@ class RestorePreparationIntegrationTest {
                 insert into jauth_registration_pending (token_digest, email, username, password_hash, browser_digest, expires_at)
                 values ('signup-proof-digest', 'fixture@example.test', 'pending', 'unused-fixture', 'browser-digest', ?)
                 """, expiry);
+        seedExternalSignupProof(jdbc);
         jdbc.update("""
                 insert into jauth_mfa_credential (account_id, encrypted_secret, last_accepted_step)
                 values (?, 'sealed-fixture', 0)
@@ -252,6 +254,15 @@ class RestorePreparationIntegrationTest {
         jdbc.update("""
                 insert into jauth_mfa_recovery_code (account_id, code_digest) values (?, 'recovery-digest')
                 """, memberId);
+    }
+
+    private static void seedExternalSignupProof(JdbcTemplate jdbc) {
+        jdbc.update("""
+                insert into jauth_external_signup_pending
+                (confirmation_id, token_digest, email, username, browser_digest, expires_at, delivered)
+                values (?, 'upstream-proof-digest', 'external@example.test', 'pending-external',
+                    'browser-digest', current_timestamp, true)
+                """, UUID.randomUUID().toString());
     }
 
     private void assertRetiredProofs(JdbcTemplate jdbc) {
@@ -262,6 +273,7 @@ class RestorePreparationIntegrationTest {
                     + (select count(*) from oauth2_authorization_consent)
                     + (select count(*) from jauth_password_reset)
                     + (select count(*) from jauth_registration_pending)
+                    + (select count(*) from jauth_external_signup_pending)
                     + (select count(*) from jauth_mfa_recovery_code)
                 """, Long.class)).isZero();
         assertThat(jdbc.queryForObject("""

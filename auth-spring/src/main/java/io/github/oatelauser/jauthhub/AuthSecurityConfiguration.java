@@ -142,6 +142,8 @@ class AuthSecurityConfiguration {
                         "/api/session/mfa/complete",
                         "/api/session/mfa/cancel",
                         "/api/session/external-signup",
+                        "/api/session/external-signup/resend",
+                        "/api/session/external-signup/verify",
                         "/api/session/external-signup/cancel")
                 .permitAll()
                 .requestMatchers(

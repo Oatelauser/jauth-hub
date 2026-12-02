@@ -58,6 +58,7 @@ export interface ExternalSignup {
   providerName: string
   eligibility: 'ready' | 'closed' | 'verified_email_required'
   maskedEmail?: string | null
+  emailState?: 'sent' | 'retry' | null
 }
 
 export interface MfaInteraction {
@@ -138,6 +139,8 @@ function isExternalSignup(value: unknown): value is ExternalSignup {
   const eligibility = value.eligibility
   return (eligibility === 'ready' || eligibility === 'closed' || eligibility === 'verified_email_required')
     && (value.maskedEmail === undefined || value.maskedEmail === null || typeof value.maskedEmail === 'string')
+    && (value.emailState === undefined || value.emailState === null
+      || value.emailState === 'sent' || value.emailState === 'retry')
 }
 
 function hasText(value: unknown): value is string {

@@ -33,7 +33,7 @@
 
 - 已有本地账号的用户先登录，在「登录方式」中确认本地密码，再选择 GitHub 或 Google 完成绑定。之后可用已绑定的身份登录同一账号。
 - 第一次使用未绑定的提供方时，只有 `JAUTH_EXTERNAL_SIGNUP_ENABLED=true` 且符合邮箱策略才可开户。用户须在确认页选择本地用户名并明确提交。默认关闭首次开户。
-- `JAUTH_ACCOUNT_MAIL_POLICY` 默认 `verified-email`。管理页可对 Google 或可信 OIDC 显式启用对已验证邮箱的信任。部署声明的 Google 通过 `JAUTH_TRUST_GOOGLE_VERIFIED_EMAIL` 开启信任。需要补做邮件验证的用户，当前可使用现有本地账号绑定。无邮件内网选择 `no-mail` 可创建无邮箱的第三方账号。
+- `JAUTH_ACCOUNT_MAIL_POLICY` 默认 `verified-email`。管理页可对 Google 或可信 OIDC 显式启用对已验证邮箱的信任。部署声明的 Google 通过 `JAUTH_TRUST_GOOGLE_VERIFIED_EMAIL` 开启信任。没有可信已验证邮箱的用户，在首次开户页填写邮箱，并在发起登录的浏览器打开邮件链接完成确认。邮件确认沿用本次第三方登录的 10 分钟有效期，重发不会延长。发送依赖 [邮件配置](LOCAL_ACCOUNT_SETUP.md)。无邮件内网选择 `no-mail` 可创建无邮箱的第三方账号。
 - 联系邮箱已被占用时，使用原账号登录后绑定。身份匹配依据 GitHub 用户 ID 或 Google 的签发者和主体标识。
 
 GitHub 请求 `read:user`，Google 请求 `openid email`。回调成功后创建或复用对应的本地账号会话，上游令牌不保存在本地会话中。

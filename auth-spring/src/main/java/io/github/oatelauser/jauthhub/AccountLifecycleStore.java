@@ -191,6 +191,10 @@ final class AccountLifecycleStore {
                 "delete from jauth_registration_pending where username = ? or email = ?",
                 account.username(),
                 account.verifiedEmail());
+        jdbc.update(
+                "delete from jauth_external_signup_pending where username = ? or email = ?",
+                account.username(),
+                account.verifiedEmail());
         jdbc.update("delete from jauth_registration_mail_cooldown where email = ?", account.verifiedEmail());
     }
 

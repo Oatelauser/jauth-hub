@@ -44,6 +44,7 @@ class RequestRateLimitsIntegrationTest {
     private static final String LIMIT = "X-RateLimit-Limit";
     private static final String REMAINING = "X-RateLimit-Remaining";
     private static final String RESET = "X-RateLimit-Reset";
+    private static final String EXTERNAL_SIGNUP = "/api/session/external-signup";
     private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(10);
     private static final int BCRYPT_COST = 10;
     private static final int TOTAL_TRIES = 6;
@@ -124,6 +125,14 @@ class RequestRateLimitsIntegrationTest {
         assertThat(limitedChallenge.headers().firstValue("Location"))
                 .contains("/auth/mfa?error=rate_limited&method=recovery");
         assertThat(limitedChallenge.headers().firstValue("Retry-After")).contains("50");
+
+        String signup = "confirmationId=missing&username=unavailable&" + csrfPair;
+        assertThat(post(browser, origin, EXTERNAL_SIGNUP, signup, null, true).headers().firstValue("Location"))
+                .contains("/register/external?error=expired");
+        assertQuota(post(browser, origin, EXTERNAL_SIGNUP + "/verify", signup + "&token=unused", null, false));
+        var limitedResend = post(browser, origin, EXTERNAL_SIGNUP + "/resend", signup, null, true);
+        assertThat(limitedResend.statusCode()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
+        assertThat(limitedResend.headers().firstValue("Location")).contains("/register/external?error=rate_limited");
     }
 
     private void assertProtocolQuotas(HttpClient browser, String origin) throws Exception {
@@ -222,6 +231,7 @@ class RequestRateLimitsIntegrationTest {
                     "--JAUTH_WEB_CLIENT_SECRET_HASH={bcrypt}" + passwords.encode(webCredential),
                     "--JAUTH_RESOURCE_CLIENT_SECRET_HASH={bcrypt}" + passwords.encode(resourceCredential),
                     "--jauth.rate-limit.login-account-peer=1",
+                    "--jauth.rate-limit.account-recovery-peer=1",
                     "--jauth.rate-limit.second-factor-peer=1",
                     "--jauth.rate-limit.token-client=1",
                     "--jauth.rate-limit.introspection-client=1",

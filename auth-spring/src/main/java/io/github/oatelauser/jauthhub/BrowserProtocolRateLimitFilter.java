@@ -14,6 +14,9 @@ final class BrowserProtocolRateLimitFilter extends OncePerRequestFilter {
     private static final int MAX_USERNAME_LENGTH = 128;
     private static final String LOGIN = "/api/session/login";
     private static final String MFA_VERIFY = "/api/session/mfa/verify";
+    private static final String EXTERNAL_SIGNUP = "/api/session/external-signup";
+    private static final String EXTERNAL_RESEND = EXTERNAL_SIGNUP + "/resend";
+    private static final String EXTERNAL_VERIFY = EXTERNAL_SIGNUP + "/verify";
     private static final String FETCH_MODE_HEADER = "Sec-Fetch-Mode";
     private static final String NAVIGATION_MODE = "navigate";
     private final RequestRateLimits limits;
@@ -34,7 +37,7 @@ final class BrowserProtocolRateLimitFilter extends OncePerRequestFilter {
             return;
         }
         String peer = request.getRemoteAddr();
-        var attempt = limits.take("peer:" + path + ":" + peer, limit);
+        var attempt = limits.take("peer:" + peerBucket(path) + ":" + peer, limit);
         if (attempt.accepted() && LOGIN.equals(path)) {
             attempt = limits.take(
                     "login:" + peer + ":" + loginKey(request.getParameter("username")), policy.loginAccountPeer());
@@ -58,6 +61,9 @@ final class BrowserProtocolRateLimitFilter extends OncePerRequestFilter {
             case "/api/session/registration",
                     "/api/session/registration/verify",
                     "/api/session/password-recovery",
+                    EXTERNAL_SIGNUP,
+                    EXTERNAL_RESEND,
+                    EXTERNAL_VERIFY,
                     "/api/session/password-recovery/complete" -> policy.accountRecoveryPeer();
             case "/api/session/mfa/setup", "/api/session/mfa/enroll", MFA_VERIFY -> policy.secondFactorPeer();
             case "/oauth2/token" -> policy.tokenPeer();
@@ -73,11 +79,19 @@ final class BrowserProtocolRateLimitFilter extends OncePerRequestFilter {
         }
         return switch (path) {
             case LOGIN -> "/login?rate_limited";
+            case EXTERNAL_SIGNUP, EXTERNAL_RESEND, EXTERNAL_VERIFY -> "/register/external?error=rate_limited";
             case MFA_VERIFY ->
                 "recovery".equals(request.getParameter("method"))
                         ? "/auth/mfa?error=rate_limited&method=recovery"
                         : "/auth/mfa?error=rate_limited";
             default -> null;
+        };
+    }
+
+    private static String peerBucket(String path) {
+        return switch (path) {
+            case EXTERNAL_RESEND, EXTERNAL_VERIFY -> EXTERNAL_SIGNUP;
+            default -> path;
         };
     }
 

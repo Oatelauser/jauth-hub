@@ -71,6 +71,7 @@ final class RestorePreparation {
         jdbc.update("delete from oauth2_authorization_consent");
         jdbc.update("delete from jauth_password_reset");
         jdbc.update("delete from jauth_registration_pending");
+        jdbc.update("delete from jauth_external_signup_pending");
         jdbc.update("delete from jauth_mfa_recovery_code");
         // Adding one can revive a Redis proof created after the snapshot with exactly that version.
         // A fresh high-range value also leaves at least 2^61 ordinary increments before overflow.

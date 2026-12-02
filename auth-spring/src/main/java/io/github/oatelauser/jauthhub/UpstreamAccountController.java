@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -20,9 +21,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 final class UpstreamAccountController {
 
+    private static final String SIGNUP_API = "/api/session/external-signup";
+    private static final String SIGNUP_PAGE = "/register/external";
     private final UpstreamCatalog catalog;
     private final UpstreamAccounts accounts;
     private final UpstreamBrowserFlow flow;
+    private final ExternalSignupEmail emailSignup;
     private final FreshAuthentication fresh;
     private final AccountIdentityUnlink unlink;
 
@@ -30,11 +34,13 @@ final class UpstreamAccountController {
             UpstreamCatalog catalog,
             UpstreamAccounts accounts,
             UpstreamBrowserFlow flow,
+            ExternalSignupEmail emailSignup,
             FreshAuthentication fresh,
             AccountIdentityUnlink unlink) {
         this.catalog = catalog;
         this.accounts = accounts;
         this.flow = flow;
+        this.emailSignup = emailSignup;
         this.fresh = fresh;
         this.unlink = unlink;
     }
@@ -103,7 +109,7 @@ final class UpstreamAccountController {
         };
     }
 
-    @GetMapping("/api/session/external-signup")
+    @GetMapping(SIGNUP_API)
     ResponseEntity<Signup> signup(HttpServletRequest request) {
         var pending = flow.pendingSignup(request);
         if (pending == null) {
@@ -118,41 +124,136 @@ final class UpstreamAccountController {
         var masked = accounts.trustedVerifiedEmail(identity)
                 .map(UpstreamAccountController::mask)
                 .orElse(null);
-        return sensitive(
-                new Signup(pending.confirmationId(), catalog.label(identity.providerId()), eligibility, masked));
+        var delivery = "verified_email_required".equals(eligibility)
+                ? emailSignup.delivery(
+                        pending.confirmationId(), request.getSession(false).getId())
+                : Optional.<ExternalSignupEmail.Delivery>empty();
+        return sensitive(new Signup(
+                pending.confirmationId(),
+                catalog.label(identity.providerId()),
+                eligibility,
+                delivery.map(value -> mask(value.email())).orElse(masked),
+                delivery.map(value -> value.delivered() ? "sent" : "retry").orElse(null)));
     }
 
-    @PostMapping("/api/session/external-signup")
+    @PostMapping(path = SIGNUP_API, consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     void create(
             @RequestParam String confirmationId,
             @RequestParam String username,
+            @RequestParam(required = false) String email,
             HttpServletRequest request,
             HttpServletResponse response) {
+        if (rejectQueryParameters(request, response)) {
+            return;
+        }
         var pending = confirmedSignup(request, confirmationId);
         if (pending == null) {
             redirectSignup(response, SignupError.EXPIRED);
+            return;
+        }
+        if (accounts.signupStatus(pending.identity()) == UpstreamAccounts.SignupStatus.VERIFIED_EMAIL_REQUIRED) {
+            respondToMailRequest(
+                    response,
+                    emailSignup.start(pending, request.getSession(false).getId(), username, email));
             return;
         }
         try {
             var account = accounts.create(pending.identity(), username, pending.version());
             flow.completeLocalLogin(request, response, account, pending.remember());
         } catch (UpstreamAccounts.AccountException failure) {
-            switch (failure.reason()) {
-                case INVALID_USERNAME -> redirectSignup(response, SignupError.USERNAME);
-                case CONFLICT -> redirectSignup(response, SignupError.CONFLICT);
-                case PROVIDER_CHANGED -> redirectSignup(response, SignupError.EXPIRED);
-                default -> redirectSignup(response, SignupError.UNAVAILABLE);
-            }
+            accountFailure(response, failure);
         }
     }
 
-    @PostMapping("/api/session/external-signup/cancel")
+    @PostMapping(path = SIGNUP_API + "/resend", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    void resend(@RequestParam String confirmationId, HttpServletRequest request, HttpServletResponse response) {
+        if (rejectQueryParameters(request, response)) {
+            return;
+        }
+        var pending = confirmedSignup(request, confirmationId);
+        if (pending == null) {
+            redirectSignup(response, SignupError.EXPIRED);
+            return;
+        }
+        respondToMailRequest(
+                response, emailSignup.resend(pending, request.getSession(false).getId()));
+    }
+
+    @PostMapping(path = SIGNUP_API + "/verify", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    void verify(
+            @RequestParam String confirmationId,
+            @RequestParam String token,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        if (rejectQueryParameters(request, response)) {
+            return;
+        }
+        var pending = confirmedSignup(request, confirmationId);
+        if (pending == null) {
+            redirectSignup(response, SignupError.EXPIRED);
+            return;
+        }
+        try {
+            var account = emailSignup.verify(pending, request.getSession(false).getId(), token);
+            if (account.isEmpty()) {
+                redirectSignup(response, SignupError.EXPIRED);
+                return;
+            }
+            flow.completeLocalLogin(request, response, account.get(), pending.remember());
+        } catch (UpstreamAccounts.AccountException failure) {
+            accountFailure(response, failure);
+        }
+    }
+
+    @PostMapping(path = SIGNUP_API + "/cancel", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     ResponseEntity<Void> cancel(@RequestParam String confirmationId, HttpServletRequest request) {
+        if (request.getQueryString() != null) {
+            return ResponseEntity.badRequest().build();
+        }
         if (confirmedSignup(request, confirmationId) == null) {
             return redirect("/register/external?error=expired");
         }
+        emailSignup.discard(confirmationId, request.getSession(false).getId());
         flow.cancelSignup(request);
         return redirect("/login");
+    }
+
+    private static boolean rejectQueryParameters(HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        if (request.getQueryString() == null) {
+            return false;
+        }
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return true;
+    }
+
+    private static void accountFailure(HttpServletResponse response, UpstreamAccounts.AccountException failure) {
+        redirectSignup(
+                response,
+                switch (failure.reason()) {
+                    case INVALID_USERNAME -> SignupError.USERNAME;
+                    case CONFLICT -> SignupError.CONFLICT;
+                    case PROVIDER_CHANGED -> SignupError.EXPIRED;
+                    default -> SignupError.UNAVAILABLE;
+                });
+    }
+
+    private static void respondToMailRequest(HttpServletResponse response, ExternalSignupEmail.Outcome outcome) {
+        if (outcome == ExternalSignupEmail.Outcome.SENT) {
+            response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+            response.setHeader(HttpHeaders.LOCATION, SIGNUP_PAGE);
+            return;
+        }
+        redirectSignup(
+                response,
+                switch (outcome) {
+                    case INVALID_USERNAME -> SignupError.USERNAME;
+                    case INVALID_EMAIL -> SignupError.EMAIL;
+                    case EXPIRED -> SignupError.EXPIRED;
+                    case MAIL_UNAVAILABLE -> SignupError.MAIL_UNAVAILABLE;
+                    case COOLDOWN -> SignupError.MAIL_COOLDOWN;
+                    default -> SignupError.UNAVAILABLE;
+                });
     }
 
     private UpstreamBrowserFlow.PendingSignup confirmedSignup(HttpServletRequest request, String confirmationId) {
@@ -178,10 +279,13 @@ final class UpstreamAccountController {
     private static void redirectSignup(HttpServletResponse response, SignupError error) {
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         switch (error) {
-            case EXPIRED -> response.setHeader(HttpHeaders.LOCATION, "/register/external?error=expired");
-            case USERNAME -> response.setHeader(HttpHeaders.LOCATION, "/register/external?error=username");
-            case CONFLICT -> response.setHeader(HttpHeaders.LOCATION, "/register/external?error=conflict");
-            case UNAVAILABLE -> response.setHeader(HttpHeaders.LOCATION, "/register/external?error=unavailable");
+            case EXPIRED -> response.setHeader(HttpHeaders.LOCATION, SIGNUP_PAGE + "?error=expired");
+            case USERNAME -> response.setHeader(HttpHeaders.LOCATION, SIGNUP_PAGE + "?error=username");
+            case CONFLICT -> response.setHeader(HttpHeaders.LOCATION, SIGNUP_PAGE + "?error=conflict");
+            case UNAVAILABLE -> response.setHeader(HttpHeaders.LOCATION, SIGNUP_PAGE + "?error=unavailable");
+            case EMAIL -> response.setHeader(HttpHeaders.LOCATION, SIGNUP_PAGE + "?error=email");
+            case MAIL_COOLDOWN -> response.setHeader(HttpHeaders.LOCATION, SIGNUP_PAGE + "?error=mail_cooldown");
+            case MAIL_UNAVAILABLE -> response.setHeader(HttpHeaders.LOCATION, SIGNUP_PAGE + "?error=mail_unavailable");
             default -> throw new IllegalStateException("Unknown signup error");
         }
     }
@@ -194,12 +298,19 @@ final class UpstreamAccountController {
         /** The user can choose another username or sign in to the existing account. */
         CONFLICT,
         /** Account creation was disabled or the deployment policy rejected it. */
-        UNAVAILABLE
+        UNAVAILABLE,
+        /** The address does not meet the contact email policy. */
+        EMAIL,
+        /** Retry only when an address has another send allowance. */
+        MAIL_COOLDOWN,
+        /** SMTP is not configured or did not acknowledge delivery. */
+        MAIL_UNAVAILABLE
     }
 
     record Connection(String id, String name, boolean bound, boolean enabled) {}
 
     record Connections(List<Connection> providers, boolean canConfirmWithPassword) {}
 
-    record Signup(String confirmationId, String providerName, String eligibility, String maskedEmail) {}
+    record Signup(
+            String confirmationId, String providerName, String eligibility, String maskedEmail, String emailState) {}
 }

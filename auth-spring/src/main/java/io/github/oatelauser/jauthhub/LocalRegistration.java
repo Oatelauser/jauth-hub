@@ -16,13 +16,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 final class LocalRegistration {
 
     private static final Duration LINK_LIFETIME = Duration.ofMinutes(15);
-    private static final Duration MAIL_RETRY_DELAY = Duration.ofMinutes(1);
     private static final String DELETE_PROOF = "delete from jauth_registration_pending where token_digest = ?";
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final PasswordEncoder passwords;
     private final RegistrationMailer mail;
+    private final RegistrationMailCooldown cooldown;
     private final boolean enabled;
     private final boolean emailRequired;
 
@@ -37,6 +37,7 @@ final class LocalRegistration {
         this.transactions = new TransactionTemplate(transactionManager);
         this.passwords = passwords;
         this.mail = mail;
+        this.cooldown = new RegistrationMailCooldown(jdbc);
         this.enabled = enabled;
         this.emailRequired = AccountFields.requiresVerifiedEmail(mailPolicy);
     }
@@ -125,8 +126,7 @@ final class LocalRegistration {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime expiresAt = now.plus(LINK_LIFETIME);
         jdbc.update("delete from jauth_registration_pending where expires_at <= ?", now);
-        jdbc.update("delete from jauth_registration_mail_cooldown where requested_at < ?", now.minus(LINK_LIFETIME));
-        reserveEmail(pending.email(), now);
+        cooldown.reserve(pending.email(), now);
         jdbc.update(
                 """
                 insert into jauth_registration_pending
@@ -139,16 +139,6 @@ final class LocalRegistration {
                 pending.browserDigest(),
                 expiresAt,
                 pending.email());
-    }
-
-    private void reserveEmail(String email, OffsetDateTime now) {
-        // A new request can use the send allowance without invalidating another browser's existing link.
-        int changed = jdbc.update("""
-                update jauth_registration_mail_cooldown set requested_at = ? where email = ? and requested_at <= ?
-                """, now, email, now.minus(MAIL_RETRY_DELAY));
-        if (changed == 0) {
-            jdbc.update("insert into jauth_registration_mail_cooldown (email, requested_at) values (?, ?)", email, now);
-        }
     }
 
     private Outcome finishVerification(String proofDigest, String browserDigest) {

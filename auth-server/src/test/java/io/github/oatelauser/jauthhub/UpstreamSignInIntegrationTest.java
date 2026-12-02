@@ -28,6 +28,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
@@ -35,9 +38,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -45,6 +52,9 @@ import org.springframework.boot.web.server.servlet.context.ServletWebServerAppli
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.MailSender;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -58,22 +68,33 @@ class UpstreamSignInIntegrationTest {
     private static final String GOOGLE = "google";
     private static final String LOCAL_USERNAME = "seed-local";
     private static final String SIGNUP = "/api/session/external-signup";
+    private static final String LOCAL_SIGNUP = "/api/session/registration";
+    private static final String POSTGRES_URL = "JAUTH_TEST_POSTGRES_URL";
     private static final String CONNECTIONS = "/api/account/upstream";
     private static final String CALLBACK = "/login/oauth2/code/";
     private static final String DOWNSTREAM_CALLBACK = "http://localhost:8081/login/oauth2/code/jauth";
     private static final ThreadLocal<ClientRegistrationRepository> REGISTRATIONS = new ThreadLocal<>();
+    private static final ThreadLocal<TestMailbox> MAIL = new ThreadLocal<>();
 
     @TempDir
     Path scratch;
 
     private final String password = UUID.randomUUID().toString();
+    private final TestMailbox mailbox = new TestMailbox();
     private ServletWebServerApplicationContext app;
     private ProviderFixture provider;
+    private boolean postgres;
 
     @AfterEach
     void close() {
         if (app != null) {
-            app.close();
+            try {
+                if (postgres) {
+                    app.getBean(Flyway.class).clean();
+                }
+            } finally {
+                app.close();
+            }
         }
         if (provider != null) {
             provider.close();
@@ -213,30 +234,211 @@ class UpstreamSignInIntegrationTest {
         }
     }
 
+    @Test
+    void githubRequiresEmailProofInTheBrowserThatStartedSignup() throws Exception {
+        startWeb(true, "verified-email");
+        verifyGithubSignup();
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = POSTGRES_URL, matches = "jdbc:postgresql:.*")
+    void postgresCreatesAndConsumesTheProofInOneSignupTransaction() throws Exception {
+        postgres = true;
+        startWeb(true, "verified-email");
+        verifyGithubSignup();
+    }
+
+    private void verifyGithubSignup() throws Exception {
+        try (HttpClient browser = browser();
+                HttpClient other = browser()) {
+            assertThat(location(complete(browser, begin(browser, GITHUB), false)))
+                    .isEqualTo("/register/external");
+            assertThat(get(browser, SIGNUP).body()).contains("\"eligibility\":\"verified_email_required\"");
+            String confirmationId = confirmation(browser);
+            String address = "github-signup@example.test";
+            var draft = Map.of("username", "new-github-user", "email", address, "confirmationId", confirmationId);
+            assertThat(location(post(browser, SIGNUP, withCsrf(browser, draft))))
+                    .isEqualTo("/register/external");
+            assertThat(get(browser, SIGNUP).body())
+                    .contains("\"emailState\":\"sent\"", "g***@example.test")
+                    .doesNotContain(address);
+            assertThat(accountCount()).isEqualTo(1);
+            assertThat(get(browser, CONNECTIONS).statusCode()).isEqualTo(401);
+            String token = submittedEmailToken(address);
+            assertThat(get(browser, SIGNUP).body()).doesNotContain(token);
+
+            assertThat(location(complete(other, begin(other, GITHUB), false))).isEqualTo("/register/external");
+            String alternate = confirmation(other);
+            var wrongBrowser = Map.of("confirmationId", alternate, "token", token);
+            assertThat(location(post(other, SIGNUP + "/verify", withCsrf(other, wrongBrowser))))
+                    .contains("error=expired");
+
+            var proof = Map.of("confirmationId", confirmationId, "token", token);
+            assertThat(post(browser, SIGNUP + "/verify", proof).statusCode()).isEqualTo(403);
+            var verified = post(browser, SIGNUP + "/verify", withCsrf(browser, proof));
+            assertThat(location(verified)).isEqualTo("/login?authenticated");
+            assertThat(verified.headers().firstValue("Cache-Control")).contains("no-store");
+            assertThat(accountCount()).isEqualTo(2);
+            assertThat(get(browser, SIGNUP).statusCode()).isEqualTo(404);
+            assertThat(get(browser, CONNECTIONS).statusCode()).isEqualTo(200);
+            assertThat(jdbc().queryForObject(
+                                    "select verified_email from jauth_local_account where username = ?",
+                                    String.class,
+                                    "new-github-user"))
+                    .isEqualTo(address);
+            assertThat(location(post(browser, SIGNUP + "/verify", withCsrf(browser, proof))))
+                    .contains("error=expired");
+        }
+    }
+
+    @Test
+    void sharesMailCooldownAndAcceptsOnlyTheAcknowledgedResend() throws Exception {
+        startWeb(true, "verified-email");
+        try (HttpClient browser = browser();
+                HttpClient local = browser()) {
+            assertThat(location(complete(browser, begin(browser, GITHUB), false)))
+                    .isEqualTo("/register/external");
+            String id = confirmation(browser);
+            String address = "cooldown@example.test";
+            var draft = Map.of("confirmationId", id, "username", "email-retry-user", "email", address);
+            var localSignup = Map.of("username", "local-cooldown", "email", address, "password", password);
+            assertThat(post(local, LOCAL_SIGNUP, withCsrf(local, localSignup)).statusCode())
+                    .isEqualTo(202);
+            var localMail = mailbox.latest().get();
+            assertThat(location(post(browser, SIGNUP, withCsrf(browser, draft))))
+                    .contains("error=mail_cooldown");
+            assertThat(mailbox.latest().get()).isSameAs(localMail);
+
+            releaseCooldown(address);
+            mailbox.failure().set(true);
+            assertThat(location(post(browser, SIGNUP, withCsrf(browser, draft))))
+                    .contains("error=mail_unavailable");
+            assertThat(get(browser, SIGNUP).body()).contains("\"emailState\":\"retry\"");
+            var expiry = externalProofExpiry(id);
+            String unacknowledged = submittedEmailToken(address);
+            var oldProof = Map.of("confirmationId", id, "token", unacknowledged);
+            assertThat(location(post(browser, SIGNUP + "/verify", withCsrf(browser, oldProof))))
+                    .contains("error=expired");
+            assertThat(accountCount()).isEqualTo(1);
+            assertThat(location(post(browser, SIGNUP + "/resend", withCsrf(browser, Map.of("confirmationId", id)))))
+                    .contains("error=mail_cooldown");
+
+            releaseCooldown(address);
+            mailbox.failure().set(false);
+            assertThat(location(post(browser, SIGNUP + "/resend", withCsrf(browser, Map.of("confirmationId", id)))))
+                    .isEqualTo("/register/external");
+            assertThat(externalProofExpiry(id)).isEqualTo(expiry);
+            String current = submittedEmailToken(address);
+            assertThat(current).isNotEqualTo(unacknowledged);
+            var sent = mailbox.latest().get();
+            assertThat(post(local, LOCAL_SIGNUP, withCsrf(local, localSignup)).statusCode())
+                    .isEqualTo(202);
+            assertThat(mailbox.latest().get()).isSameAs(sent);
+            assertThat(location(post(browser, SIGNUP + "/verify", withCsrf(browser, oldProof))))
+                    .contains("error=expired");
+            assertThat(get(browser, SIGNUP).body()).contains("\"emailState\":\"sent\"");
+            var validProof = Map.of("confirmationId", id, "token", current);
+            assertThat(location(post(browser, SIGNUP + "/verify", withCsrf(browser, validProof))))
+                    .isEqualTo("/login?authenticated");
+            assertThat(accountCount()).isEqualTo(2);
+        }
+    }
+
+    @Test
+    void verifiedEmailConflictDoesNotCreateOrBindAnAccount() throws Exception {
+        startWeb(true, "verified-email");
+        try (HttpClient browser = browser()) {
+            String address = "existing@example.test";
+            jdbc().update("update jauth_local_account set verified_email = ? where username = ?", address, LOCAL_USERNAME);
+            assertThat(location(complete(browser, begin(browser, GITHUB), false))).isEqualTo("/register/external");
+            String id = confirmation(browser);
+            var draft = Map.of("confirmationId", id, "username", "verified-conflict-user", "email", address);
+            assertThat(location(post(browser, SIGNUP, withCsrf(browser, draft)))).isEqualTo("/register/external");
+            var proof = Map.of("confirmationId", id, "token", submittedEmailToken(address));
+            assertThat(location(post(browser, SIGNUP + "/verify", withCsrf(browser, proof))))
+                    .contains("error=conflict");
+            assertThat(accountCount()).isEqualTo(1);
+            assertThat(jdbc().queryForObject("select count(*) from jauth_upstream_identity", Integer.class))
+                    .isZero();
+            assertThat(get(browser, CONNECTIONS).statusCode()).isEqualTo(401);
+        }
+    }
+
+    private void releaseCooldown(String address) {
+        jdbc().update(
+                        "update jauth_registration_mail_cooldown set requested_at = ? where email = ?",
+                        OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(2),
+                        address);
+    }
+
+    private OffsetDateTime externalProofExpiry(String confirmation) {
+        return jdbc().queryForObject(
+                        "select expires_at from jauth_external_signup_pending where confirmation_id = ?",
+                        OffsetDateTime.class,
+                        confirmation);
+    }
+
+    private String submittedEmailToken(String address) {
+        SimpleMailMessage message = mailbox.latest().get();
+        assertThat(message).isNotNull();
+        assertThat(message.getTo()).containsExactly(address);
+        return message.getText()
+                .lines()
+                .filter(line -> line.contains("/register/external#token="))
+                .map(URI::create)
+                .map(uri -> uri.getFragment().substring("token=".length()))
+                .findFirst()
+                .orElseThrow();
+    }
+
     private void startWeb(boolean signupEnabled) throws Exception {
+        startWeb(signupEnabled, "no-mail");
+    }
+
+    private void startWeb(boolean signupEnabled, String policy) throws Exception {
         provider = new ProviderFixture();
         REGISTRATIONS.set(
                 new InMemoryClientRegistrationRepository(provider.registration(GITHUB), provider.registration(GOOGLE)));
+        MAIL.set(mailbox);
         Path properties = scratch.resolve("local-account.properties");
         Files.writeString(
                 properties,
                 "username=" + LOCAL_USERNAME + "\npasswordHash=" + new BCryptPasswordEncoder().encode(password) + "\n");
         SpringApplication boot = new SpringApplication(AuthServerApplication.class, TestRegistrations.class);
         try {
-            app = (ServletWebServerApplicationContext) boot.run(
+            var options = new ArrayList<>(List.of(
                     "--server.port=0",
                     "--jauth.data-dir=" + scratch.toAbsolutePath().toString().replace('\\', '/'),
                     "--JAUTH_LOCAL_ACCOUNT_FILE=" + properties,
                     "--JAUTH_EXTERNAL_SIGNUP_ENABLED=" + signupEnabled,
-                    "--JAUTH_ACCOUNT_MAIL_POLICY=no-mail",
+                    "--JAUTH_LOCAL_SIGNUP_ENABLED=" + "verified-email".equals(policy),
+                    "--JAUTH_ACCOUNT_MAIL_POLICY=" + policy,
+                    "--JAUTH_MAIL_FROM=identity@example.test",
                     "--JAUTH_WEB_CLIENT_SECRET_HASH={bcrypt}" + new BCryptPasswordEncoder().encode(password),
                     "--JAUTH_RESOURCE_CLIENT_SECRET_HASH={bcrypt}"
                             + new BCryptPasswordEncoder()
                                     .encode(UUID.randomUUID().toString()),
-                    "--spring.main.banner-mode=off");
+                    "--spring.main.banner-mode=off"));
+            if (postgres) {
+                configurePostgres(options);
+            }
+            app = (ServletWebServerApplicationContext) boot.run(options.toArray(String[]::new));
         } finally {
             REGISTRATIONS.remove();
+            MAIL.remove();
         }
+    }
+
+    private static void configurePostgres(List<String> options) {
+        String jdbc = System.getenv(POSTGRES_URL);
+        String schema = "external_email_" + UUID.randomUUID().toString().replace("-", "");
+        String separator = jdbc.contains("?") ? "&" : "?";
+        options.addAll(List.of(
+                "--spring.datasource.url=" + jdbc + separator + "currentSchema=" + schema,
+                "--spring.datasource.username=" + System.getenv("JAUTH_TEST_POSTGRES_USERNAME"),
+                "--spring.datasource.password=" + System.getenv("JAUTH_TEST_POSTGRES_PASSWORD"),
+                "--spring.flyway.default-schema=" + schema,
+                "--spring.flyway.clean-disabled=false"));
     }
 
     private static HttpClient browser() {
@@ -285,8 +487,11 @@ class UpstreamSignInIntegrationTest {
     }
 
     private int accountCount() {
-        return app.getBean(JdbcTemplate.class)
-                .queryForObject("select count(*) from jauth_local_account", Integer.class);
+        return jdbc().queryForObject("select count(*) from jauth_local_account", Integer.class);
+    }
+
+    private JdbcTemplate jdbc() {
+        return app.getBean(JdbcTemplate.class);
     }
 
     private HttpResponse<String> get(HttpClient browser, String path) throws Exception {
@@ -364,6 +569,33 @@ class UpstreamSignInIntegrationTest {
         @Primary
         ClientRegistrationRepository fixtureRegistrations() {
             return REGISTRATIONS.get();
+        }
+
+        @Bean
+        MailSender fixtureMailSender() {
+            var mailbox = MAIL.get();
+            return new MailSender() {
+                @Override
+                public void send(SimpleMailMessage message) {
+                    mailbox.latest().set(new SimpleMailMessage(message));
+                    if (mailbox.failure().get()) {
+                        throw new MailSendException("Fixture withholds delivery acknowledgement");
+                    }
+                }
+
+                @Override
+                public void send(SimpleMailMessage... messages) {
+                    for (SimpleMailMessage message : messages) {
+                        send(message);
+                    }
+                }
+            };
+        }
+    }
+
+    private record TestMailbox(AtomicReference<SimpleMailMessage> latest, AtomicBoolean failure) {
+        TestMailbox() {
+            this(new AtomicReference<>(), new AtomicBoolean());
         }
     }
 

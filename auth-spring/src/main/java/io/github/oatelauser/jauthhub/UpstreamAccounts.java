@@ -110,6 +110,26 @@ class UpstreamAccounts {
     public AccountDirectory.Account create(UpstreamIdentity identity, String username, long providerVersion) {
         requireProviderLocked(identity, providerVersion);
         enforceSignupPolicy(identity);
+        return insertAccountAndIdentity(
+                identity, username, trustedVerifiedEmail(identity).orElse(null));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public AccountDirectory.Account createVerified(
+            UpstreamIdentity identity, String username, String verifiedEmail, long providerVersion) {
+        requireProviderLocked(identity, providerVersion);
+        if (signupStatus(identity) != SignupStatus.VERIFIED_EMAIL_REQUIRED) {
+            throw new AccountException(Reason.VERIFIED_EMAIL_REQUIRED);
+        }
+        String address = AccountFields.verifiedEmail(verifiedEmail);
+        if (address == null) {
+            throw new AccountException(Reason.VERIFIED_EMAIL_REQUIRED);
+        }
+        return insertAccountAndIdentity(identity, username, address);
+    }
+
+    private AccountDirectory.Account insertAccountAndIdentity(
+            UpstreamIdentity identity, String username, String email) {
         if (!AccountFields.validUsername(username)) {
             throw new AccountException(Reason.INVALID_USERNAME);
         }
@@ -119,7 +139,7 @@ class UpstreamAccounts {
                     "insert into jauth_local_account (id, username, enabled, verified_email) values (?, ?, true, ?)",
                     id,
                     username,
-                    trustedVerifiedEmail(identity).orElse(null));
+                    email);
         } catch (DuplicateKeyException ex) {
             throw new AccountException(Reason.CONFLICT);
         }
@@ -201,7 +221,7 @@ class UpstreamAccounts {
         ALLOWED,
         /** Signup is disabled by deployment policy. */
         CLOSED,
-        /** The deployment requires a trusted verified email. */
+        /** The user must prove ownership of an email address to create an account. */
         VERIFIED_EMAIL_REQUIRED
     }
 
