@@ -1,0 +1,41 @@
+@layer base {
+  :root {
+    color-scheme: light;
+    font-family: "Instrument Sans", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    color: var(--color-text);
+    background: var(--color-canvas);
+    font-synthesis: none;
+    line-height: 1.6;
+    --color-canvas: #faf9f6;
+    --color-surface: #fffefa;
+    --color-muted-surface: #f3f4ee;
+    --color-text: #202e29;
+    --color-muted: #536158;
+    --color-border: #dcded4;
+    --color-action: #173f35;
+    --color-action-hover: #245345;
+    --color-focus: #497d70;
+    --color-warning: #795426;
+    --color-error: #8d392e;
+    --page-width: 1240px;
+    --content-width: 1060px;
+    --viewport-gutter: clamp(1rem, 4.7vw, 4rem);
+    --radius-panel: 1.25rem;
+    --radius-control: 0.55rem;
+    --shadow-panel: 0 12px 45px #253b280d;
+    --space-2xs: 0.375rem;
+    --space-xs: 0.75rem;
+    --space-sm: 1rem;
+    --space-md: 1.5rem;
+    --space-lg: 2rem;
+    --space-xl: clamp(1.75rem, 4vw, 3rem);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+  }
+}

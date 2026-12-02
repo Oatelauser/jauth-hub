@@ -1,0 +1,12 @@
+# Build outputs and local runtime data
+target/
+node_modules/
+dist/
+data/
+.env
+.env.*
+*.pem
+*.p12
+*.key
+.tools/
+.opencode-review/

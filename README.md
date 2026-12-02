@@ -1,0 +1,55 @@
+# JAuth Hub
+
+JAuth Hub 是面向 Web 应用的独立 OAuth 2.1 / OIDC 认证中心，使用 Java 25、Spring Boot 和独立的 Vue 前端。
+
+当前开发基线提供 OIDC 发现、公钥集、服务就绪状态及数据库迁移。登录入口已连接后端就绪检查。用户登录、业务应用注册与授权在下一张开发票联调。[开发基线](https://github.com/Oatelauser/jauth-hub/issues/13) · [首版技术契约](docs/planning/technical-implementation-contract.md)
+
+## 本地运行
+
+准备 Java 25 和满足 [前端引擎要求](frontend/package.json) 的 Node.js。从仓库根目录启动后端。
+
+```sh
+./mvnw -pl auth-server -am package
+java -jar auth-server/target/auth-server-0.1.0-SNAPSHOT.jar
+```
+
+Windows 使用 `mvnw.cmd`。在另一终端启动前端。
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+打开 `http://localhost:5173/login`。页面使用同源请求访问后端，Vite 将健康检查与协议路径代理到本机 8080。也可以直接请求以下端点检查配置。
+
+```sh
+curl -fsS http://localhost:5173/actuator/health/readiness
+curl -fsS http://localhost:5173/.well-known/openid-configuration
+curl -fsS http://localhost:5173/oauth2/jwks
+```
+
+## 部署起点
+
+| 变量 | 用途 |
+| --- | --- |
+| `JAUTH_ISSUER` | 完整的认证中心对外地址。默认 `http://localhost:5173`。部署时配置真实的 HTTPS 来源，和反向代理暴露的地址保持一致。 |
+| `JAUTH_DATA_DIR` | 本地数据目录，默认 `./data`。用于 H2 文件库和本地开发密钥。目录须跨重启保留。 |
+| `JAUTH_DB_URL` | PostgreSQL 的 JDBC 地址。设置后使用该数据源执行迁移，连接失败时停止启动。 |
+| `JAUTH_DB_USERNAME`、`JAUTH_DB_PASSWORD` | 数据库连接凭据，由部署环境注入。 |
+| `JAUTH_SIGNING_KEY_FILE` | HTTPS 部署挂载的 PKCS#8 RSA 私钥 PEM 文件。在启动前为进程配置读取权限，多实例使用同一份签名材料。 |
+| `JAUTH_DEV_BACKEND` | 开发时可覆盖的 Vite 后端地址，默认 `http://127.0.0.1:8080`。 |
+
+使用 `npm run build` 构建独立静态包。将 `frontend/dist` 发布到 HTTPS 入口，参考 [Nginx 路由示例](deploy/nginx/jauth-locations.conf) 将标准端点、上游回调和 API 代理给 JVM。H2 文件库适用于单实例，共享数据库部署使用 PostgreSQL。数据库密码和签名私钥放在工作区之外，备份密钥时同步保护访问权限。
+
+## 构建验证
+
+```sh
+./mvnw verify
+cd frontend
+npm ci
+npm run typecheck
+npm run build
+```
+
+依赖漏洞扫描需要可用的 NVD 数据源。CI 可用 `NVD_API_KEY` 减少限流，扫描结果属于发版门禁。[Java 质量门禁](docs/CODE_QUALITY_TOOLS.md)
