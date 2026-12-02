@@ -27,6 +27,7 @@ const zh = {
     account_conflict: '这个账号名或邮箱已被使用。请登录已有账号，或用其他信息注册。',
     email_unavailable: '现在无法发送验证邮件。请稍后再试，或联系管理员。',
     invalid_verification: '验证链接无效、已过期或已使用。请在发起注册的同一个浏览器中打开邮件，或重新注册。',
+    rate_limited: '请求过于频繁，请稍后再试。',
     unreachable: '暂时无法连接认证服务。请稍后重试。',
   },
 }
@@ -60,6 +61,7 @@ const en: typeof zh = {
     account_conflict: 'This username or email is already in use. Sign in to your existing account or register with different details.',
     email_unavailable: 'We could not send verification email right now. Try again later or contact your administrator.',
     invalid_verification: 'This link is invalid, expired, or already used. Open it in the browser used to register, or register again.',
+    rate_limited: 'Too many requests. Please wait a moment and try again.',
     unreachable: 'Could not reach the authentication service. Try again in a moment.',
   },
 }

@@ -37,6 +37,7 @@ final class WebProtocol {
     private final AccountGrants grants;
     private final GrantCatalogPolicy catalog;
     private final SecurityAudit audit;
+    private final ProtocolRequestQuota quotas;
 
     WebProtocol(
             TransactionTemplate transaction,
@@ -45,7 +46,8 @@ final class WebProtocol {
             AuthorizationAccountGuard accountGuard,
             AccountGrants grants,
             GrantCatalogPolicy catalog,
-            SecurityAudit audit) {
+            SecurityAudit audit,
+            ProtocolRequestQuota quotas) {
         this.transaction = transaction;
         this.authorizations = authorizations;
         this.families = families;
@@ -53,6 +55,7 @@ final class WebProtocol {
         this.grants = grants;
         this.catalog = catalog;
         this.audit = audit;
+        this.quotas = quotas;
     }
 
     void configure(OAuth2AuthorizationServerConfigurer server) {
@@ -68,16 +71,19 @@ final class WebProtocol {
         server.oidc(oidc -> oidc.providerConfigurationEndpoint(endpoint ->
                 endpoint.providerConfigurationCustomizer(metadata -> metadata.claims(WebProtocol::describeCapabilities)
                         .claim("scopes_supported", catalog.advertisedScopes()))));
-        server.tokenEndpoint(
-                endpoint -> endpoint.authenticationProviders(providers -> providers.replaceAll(this::wrapExchange)));
+        server.tokenEndpoint(endpoint -> endpoint.errorResponseHandler(quotas::onFailure)
+                .authenticationProviders(providers -> providers.replaceAll(this::wrapExchange)));
         server.tokenRevocationEndpoint(endpoint -> endpoint.authenticationProviders(providers ->
-                providers.replaceAll(provider -> provider instanceof OAuth2TokenRevocationAuthenticationProvider
-                        ? new Revocation(provider)
-                        : provider)));
-        server.tokenIntrospectionEndpoint(endpoint -> endpoint.authenticationProviders(providers ->
-                providers.replaceAll(provider -> provider instanceof OAuth2TokenIntrospectionAuthenticationProvider
-                        ? new ResourceIntrospection(provider)
-                        : provider)));
+                        providers.replaceAll(provider -> provider instanceof OAuth2TokenRevocationAuthenticationProvider
+                                ? new Revocation(provider)
+                                : provider))
+                .errorResponseHandler(quotas::onFailure));
+        server.tokenIntrospectionEndpoint(endpoint -> endpoint.authenticationProviders(
+                        providers -> providers.replaceAll(
+                                provider -> provider instanceof OAuth2TokenIntrospectionAuthenticationProvider
+                                        ? new ResourceIntrospection(provider)
+                                        : provider))
+                .errorResponseHandler(quotas::onFailure));
     }
 
     private static void describeCapabilities(Map<String, Object> claims) {
@@ -154,11 +160,13 @@ final class WebProtocol {
         @Override
         public Authentication authenticate(Authentication authentication) {
             var exchange = (OAuth2AuthorizationCodeAuthenticationToken) authentication;
-            return inGrantTransaction(() -> exchangeLocked(exchange));
+            var registration = clientRegistration(authenticatedClient(exchange));
+            quotas.require(ProtocolRequestQuota.Endpoint.TOKEN, registration.getId());
+            return inGrantTransaction(() -> exchangeLocked(exchange, registration));
         }
 
-        private Authentication exchangeLocked(OAuth2AuthorizationCodeAuthenticationToken exchange) {
-            var registration = clientRegistration(authenticatedClient(exchange));
+        private Authentication exchangeLocked(
+                OAuth2AuthorizationCodeAuthenticationToken exchange, RegisteredClient registration) {
             var pending = authorizations.findByToken(exchange.getCode(), DigestAuthorizationServiceImpl.CODE);
             if (pending == null
                     || !registration.getId().equals(pending.getRegisteredClientId())
@@ -215,15 +223,17 @@ final class WebProtocol {
         @Override
         public Authentication authenticate(Authentication authentication) {
             var refresh = (OAuth2RefreshTokenAuthenticationToken) authentication;
-            return inGrantTransaction(() -> exchangeLocked(refresh));
-        }
-
-        private Authentication exchangeLocked(OAuth2RefreshTokenAuthenticationToken refresh) {
             var client = authenticatedClient(refresh);
             if (!ClientAuthenticationMethod.CLIENT_SECRET_BASIC.equals(client.getClientAuthenticationMethod())) {
                 throw invalidGrant();
             }
             var registration = clientRegistration(client);
+            quotas.require(ProtocolRequestQuota.Endpoint.TOKEN, registration.getId());
+            return inGrantTransaction(() -> exchangeLocked(refresh, registration));
+        }
+
+        private Authentication exchangeLocked(
+                OAuth2RefreshTokenAuthenticationToken refresh, RegisteredClient registration) {
             String digest = DigestAuthorizationServiceImpl.digest(refresh.getRefreshToken());
             var reference = families.locateRefresh(digest)
                     .filter(entry -> registration.getId().equals(entry.clientId()))
@@ -277,11 +287,13 @@ final class WebProtocol {
         @Override
         public Authentication authenticate(Authentication authentication) {
             var revocation = (OAuth2TokenRevocationAuthenticationToken) authentication;
-            return inGrantTransaction(() -> revokeLocked(revocation));
+            var registration = clientRegistration(authenticatedClient(revocation));
+            quotas.require(ProtocolRequestQuota.Endpoint.REVOCATION, registration.getId());
+            return inGrantTransaction(() -> revokeLocked(revocation, registration));
         }
 
-        private Authentication revokeLocked(OAuth2TokenRevocationAuthenticationToken revocation) {
-            var registration = clientRegistration(authenticatedClient(revocation));
+        private Authentication revokeLocked(
+                OAuth2TokenRevocationAuthenticationToken revocation, RegisteredClient registration) {
             String clientId = registration.getId();
             String digest = DigestAuthorizationServiceImpl.digest(revocation.getToken());
             var refresh = families.locateRefresh(digest).orElse(null);
@@ -343,6 +355,7 @@ final class WebProtocol {
                             .contains(PersistentRegisteredClients.INTROSPECTION_ONLY)) {
                 throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
             }
+            quotas.require(ProtocolRequestQuota.Endpoint.INTROSPECTION, registered.getId());
             var authorization = authorizations.findByToken(request.getToken(), OAuth2TokenType.ACCESS_TOKEN);
             if (authorization == null || !belongsToResource(authorization.getAccessToken(), registered.getId())) {
                 return new OAuth2TokenIntrospectionAuthenticationToken(

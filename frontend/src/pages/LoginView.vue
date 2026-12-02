@@ -12,6 +12,7 @@ const copy = messages.auth.login
 const recovery = recoveryMessages['zh-CN']
 const query = new URLSearchParams(window.location.search)
 const invalidCredentials = query.has('error')
+const rateLimited = query.has('rate_limited')
 const expired = query.has('expired')
 const signedOutAllDevices = query.has('all-devices')
 const passwordChanged = query.get('password') === 'changed'
@@ -81,6 +82,7 @@ onMounted(() => {
       <h1 id="login-title" class="flow-title">{{ copy.title }}</h1>
 
       <p v-if="expired" class="flow-message" data-tone="error" role="alert">{{ copy.expired }}</p>
+      <p v-else-if="rateLimited" class="flow-message" data-tone="error" role="alert">{{ copy.rateLimited }}</p>
       <p v-else-if="invalidCredentials" class="flow-message" data-tone="error" role="alert">{{ copy.invalid }}</p>
       <p v-else-if="upstreamMessage" class="flow-message" data-tone="error" role="alert">{{ upstreamMessage }}</p>
       <p v-else-if="fields?.authenticated" class="flow-message" role="status">{{ copy.signedIn }}</p>

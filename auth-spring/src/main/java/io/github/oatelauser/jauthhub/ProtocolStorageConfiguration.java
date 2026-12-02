@@ -38,8 +38,16 @@ class ProtocolStorageConfiguration {
             AuthorizationAccountGuard accountGuard,
             AccountGrants grants,
             GrantCatalogPolicy catalog,
-            SecurityAudit audit) {
+            SecurityAudit audit,
+            ProtocolRequestQuota quotas) {
         return new WebProtocol(
-                new TransactionTemplate(transactions), authorizations, families, accountGuard, grants, catalog, audit);
+                new TransactionTemplate(transactions),
+                authorizations,
+                families,
+                accountGuard,
+                grants,
+                catalog,
+                audit,
+                quotas);
     }
 }

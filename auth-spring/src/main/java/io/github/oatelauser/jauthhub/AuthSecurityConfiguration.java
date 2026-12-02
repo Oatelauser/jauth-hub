@@ -61,6 +61,7 @@ class AuthSecurityConfiguration {
             BrowserAccountSessions browserAccounts,
             AuthorizationAccountGuard accountGuard,
             SecurityAudit audit,
+            ProtocolRequestQuota quotas,
             PublicEndpointCors publicCors)
             throws Exception {
         http.oauth2AuthorizationServer(server -> {
@@ -92,6 +93,7 @@ class AuthSecurityConfiguration {
             }
         }));
         http.addFilterAfter(new BrowserAuthorizationFilter(properties), CsrfFilter.class);
+        http.addFilterAfter(quotas.browserAndPeerFilter(), CsrfFilter.class);
         http.addFilterAfter(new BrowserSessionLifetimeFilter(browserAccounts), SecurityContextHolderFilter.class);
         return http.build();
     }
@@ -99,12 +101,14 @@ class AuthSecurityConfiguration {
     @Bean
     @Order(3)
     SecurityFilterChain applicationSecurity(
-            HttpSecurity http, BrowserAccountSessions browserAccounts, MfaBrowserFlow mfa) throws Exception {
+            HttpSecurity http, BrowserAccountSessions browserAccounts, MfaBrowserFlow mfa, ProtocolRequestQuota quotas)
+            throws Exception {
         http.authorizeHttpRequests(requests -> {
             configureSessionEndpoints(requests);
             configurePortalEndpoints(requests);
         });
         configureBrowserSessionFilters(http, browserAccounts, mfa);
+        http.addFilterAfter(quotas.browserAndPeerFilter(), CsrfFilter.class);
         return http.build();
     }
 

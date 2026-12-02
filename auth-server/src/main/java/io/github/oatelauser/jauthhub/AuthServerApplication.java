@@ -19,7 +19,12 @@ import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoCon
             ExceptionHandlingAutoConfiguration.class,
             SpringPlusWebAutoConfiguration.class
         })
-@EnableConfigurationProperties({AuthServerProperties.class, BrowserSessionPolicy.class, TokenLifetimePolicy.class})
+@EnableConfigurationProperties({
+    AuthServerProperties.class,
+    BrowserSessionPolicy.class,
+    TokenLifetimePolicy.class,
+    RateLimitPolicy.class
+})
 public class AuthServerApplication {
 
     public static void main(String[] args) {

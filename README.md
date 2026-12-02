@@ -6,6 +6,8 @@ JAuth Hub 是面向 Web 应用的独立 OAuth 2.1 / OIDC 认证中心，使用 J
 
 在「开发者中心」可登记自己的机密或公开 Web 应用。管理员通过「接入管理」维护开发者准入、目标 API 和可用权限。[应用登记说明](docs/MANAGED_CLIENTS.md)
 
+认证入口与 OAuth 端点使用共享配额。部署方可按入口流量调整阈值。[认证限流与反向代理配置](docs/RATE_LIMITS.md)
+
 ## 工程模块
 
 | 模块 | 职责 |

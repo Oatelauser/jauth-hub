@@ -47,6 +47,9 @@ final class PublicEndpointCors implements CorsConfigurationSource {
                         ? List.of(HttpHeaders.CONTENT_TYPE)
                         : List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
         cors.setAllowCredentials(false);
+        if (token) {
+            cors.setExposedHeaders(RateLimitResponses.EXPOSED_HEADERS);
+        }
         cors.setMaxAge(Duration.ofMinutes(1));
         return cors;
     }

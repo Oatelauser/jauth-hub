@@ -21,7 +21,7 @@ export interface RecoveryTarget {
 const recoveryPath = '/api/session/password-recovery'
 const adminPath = '/api/admin/accounts'
 const writeErrors = ['invalid_password', 'invalid_current_password', 'invalid_challenge', 'reauth_required'] as const
-type WriteIssue = typeof writeErrors[number] | 'unauthorized' | 'expired' | 'unavailable'
+type WriteIssue = typeof writeErrors[number] | 'unauthorized' | 'expired' | 'unavailable' | 'rate_limited'
 type WriteResult = { ok: true } | { ok: false; issue: WriteIssue }
 
 function isRecoveryPolicy(value: unknown): value is RecoveryPolicy {
@@ -99,6 +99,7 @@ async function writePasswordForm(
     }
     if (response.status === 401) return { ok: false, issue: 'unauthorized' }
     if (response.status === 403) return { ok: false, issue: 'expired' }
+    if (response.status === 429) return { ok: false, issue: 'rate_limited' }
   } catch {
     // 响应丢失时不重试，密码或一次性凭据可能已经变更。
   }

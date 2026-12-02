@@ -14,6 +14,7 @@ const registrationErrors = [
   'account_conflict',
   'email_unavailable',
   'invalid_verification',
+  'rate_limited',
   'unreachable',
 ] as const
 
