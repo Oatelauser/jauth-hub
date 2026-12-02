@@ -33,6 +33,8 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 class MfaCredentialsIntegrationTest {
 
     private static final long INITIAL_TIME = 1_800_000_000L;
+    private static final long INITIAL_VERSION = 0;
+    private static final long NEXT_VERSION = 1;
     private static final long STEP_SECONDS = 30;
     private static final long ATTEMPT_WINDOW_SECONDS = 300;
     private static final long TIMEOUT_SECONDS = 10L;
@@ -80,7 +82,7 @@ class MfaCredentialsIntegrationTest {
                     .isInstanceOf(MfaUnavailableException.class);
             assertThatThrownBy(() -> secrets.open("configured-v1", accountId, pending.enrollmentKey()))
                     .isInstanceOf(MfaUnavailableException.class);
-            assertThat(service.enroll(accountId, pending.enrollmentKey(), INVALID_CODE))
+            assertThat(service.enroll(accountId, INITIAL_VERSION, pending.enrollmentKey(), INVALID_CODE))
                     .isEmpty();
             assertThat(service.enrolled(accountId)).isFalse();
 
@@ -91,11 +93,13 @@ class MfaCredentialsIntegrationTest {
             assertThat(Files.isRegularFile(directory.resolve("mfa-key.base64"))).isTrue();
             clock.advance(3 * STEP_SECONDS);
             String fresh = code(seed, 0);
-            assertThat(service.verify(accountId, fresh, false)).isTrue();
-            assertThat(service.verify(accountId, fresh, false)).isFalse();
-            assertThat(service.verify(accountId, INVALID_CODE, false)).isFalse();
+            assertThat(service.verify(accountId, INITIAL_VERSION, fresh, false)).isTrue();
+            assertThat(service.verify(accountId, INITIAL_VERSION, fresh, false)).isFalse();
+            assertThat(service.verify(accountId, INITIAL_VERSION, INVALID_CODE, false))
+                    .isFalse();
             jdbc.update("update jauth_local_account set enabled = false where id = ?", accountId);
-            assertThat(service.verify(accountId, code(seed, 1), false)).isFalse();
+            assertThat(service.verify(accountId, INITIAL_VERSION, code(seed, 1), false))
+                    .isFalse();
         }
     }
 
@@ -107,7 +111,10 @@ class MfaCredentialsIntegrationTest {
             var peerService = peer.getBean(MfaCredentials.class);
             var pending = service.newEnrollment(accountId, USERNAME);
             var codes = service.enroll(
-                    accountId, pending.enrollmentKey(), code(openSeed(context.getBean(MfaSecrets.class), pending), 0));
+                    accountId,
+                    INITIAL_VERSION,
+                    pending.enrollmentKey(),
+                    code(openSeed(context.getBean(MfaSecrets.class), pending), 0));
             assertThat(codes).hasSize(10).doesNotHaveDuplicates().allMatch(code -> code.matches("[A-Za-z0-9_-]{22}"));
             var digests = context.getBean(JdbcTemplate.class)
                     .queryForList("select code_digest from jauth_mfa_recovery_code", String.class);
@@ -118,7 +125,8 @@ class MfaCredentialsIntegrationTest {
             var first = attempt(start, service, codes.getFirst());
             var second = attempt(start, peerService, codes.getFirst());
             assertThat(List.of(first.join(), second.join())).containsExactlyInAnyOrder(true, false);
-            assertThat(peerService.verify(accountId, codes.get(1), true)).isTrue();
+            assertThat(peerService.verify(accountId, INITIAL_VERSION, codes.get(1), true))
+                    .isTrue();
         }
     }
 
@@ -130,16 +138,43 @@ class MfaCredentialsIntegrationTest {
             var peerService = peer.getBean(MfaCredentials.class);
             var pending = service.newEnrollment(accountId, USERNAME);
             byte[] seed = openSeed(context.getBean(MfaSecrets.class), pending);
-            assertThat(service.enroll(accountId, pending.enrollmentKey(), INVALID_CODE))
+            assertThat(service.enroll(accountId, INITIAL_VERSION, pending.enrollmentKey(), INVALID_CODE))
                     .isEmpty();
             for (int index = 1; index < ATTEMPT_LIMIT; index++) {
-                assertThat(peerService.verify(accountId, INVALID_CODE, true)).isFalse();
+                assertThat(peerService.verify(accountId, INITIAL_VERSION, INVALID_CODE, true))
+                        .isFalse();
             }
-            assertThatThrownBy(() -> service.enroll(accountId, pending.enrollmentKey(), code(seed, 0)))
+            assertThatThrownBy(() -> service.enroll(accountId, INITIAL_VERSION, pending.enrollmentKey(), code(seed, 0)))
                     .isInstanceOf(MfaCredentials.RateLimitedException.class);
             clock.advance(ATTEMPT_WINDOW_SECONDS);
-            assertThat(peerService.enroll(accountId, pending.enrollmentKey(), code(seed, 0)))
+            assertThat(peerService.enroll(accountId, INITIAL_VERSION, pending.enrollmentKey(), code(seed, 0)))
                     .hasSize(10);
+        }
+    }
+
+    @Test
+    void olderMfaInteractionCannotWriteAfterAccountRevocation() {
+        try (var context = database()) {
+            var service = context.getBean(MfaCredentials.class);
+            var pending = service.newEnrollment(accountId, USERNAME);
+            byte[] seed = openSeed(context.getBean(MfaSecrets.class), pending);
+            String initialCode = code(seed, 0);
+            context.getBean(JdbcTemplate.class)
+                    .update(
+                            "update jauth_local_account set security_version = ? where id = ?",
+                            NEXT_VERSION,
+                            accountId);
+
+            assertThat(service.enroll(accountId, INITIAL_VERSION, pending.enrollmentKey(), initialCode))
+                    .isEmpty();
+            var current = service.newEnrollment(accountId, USERNAME);
+            String currentCode = code(openSeed(context.getBean(MfaSecrets.class), current), 0);
+            var codes = service.enroll(accountId, NEXT_VERSION, current.enrollmentKey(), currentCode);
+            String recoveryCode = codes.getFirst();
+            assertThat(service.verify(accountId, INITIAL_VERSION, recoveryCode, true))
+                    .isFalse();
+            assertThat(service.verify(accountId, NEXT_VERSION, recoveryCode, true))
+                    .isTrue();
         }
     }
 
@@ -155,10 +190,12 @@ class MfaCredentialsIntegrationTest {
 
     private void accountUsesFirstEnrollment(MfaCredentials service, MfaCredentials.Enrollment pending, byte[] seed) {
         String current = code(seed, 0);
-        assertThat(service.enroll(accountId, pending.enrollmentKey(), current)).hasSize(10);
+        assertThat(service.enroll(accountId, INITIAL_VERSION, pending.enrollmentKey(), current))
+                .hasSize(10);
         assertThat(service.enrolled(accountId)).isTrue();
-        assertThat(service.enroll(accountId, pending.enrollmentKey(), current)).isEmpty();
-        assertThat(service.verify(accountId, current, false)).isFalse();
+        assertThat(service.enroll(accountId, INITIAL_VERSION, pending.enrollmentKey(), current))
+                .isEmpty();
+        assertThat(service.verify(accountId, INITIAL_VERSION, current, false)).isFalse();
     }
 
     private CompletableFuture<Boolean> attempt(CyclicBarrier ready, MfaCredentials service, String code) {
@@ -171,7 +208,7 @@ class MfaCredentialsIntegrationTest {
             } catch (BrokenBarrierException | TimeoutException ex) {
                 throw new IllegalStateException("Fixture barrier failed", ex);
             }
-            return service.verify(accountId, code, true);
+            return service.verify(accountId, INITIAL_VERSION, code, true);
         });
     }
 

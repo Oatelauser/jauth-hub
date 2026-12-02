@@ -118,6 +118,13 @@ class UpstreamSignInIntegrationTest {
                             .firstValue("Location"))
                     .isPresent();
             assertThat(accountCount()).isEqualTo(1);
+            assertThat(post(browser, CONNECTIONS + "/github/unbind", Map.of()).statusCode())
+                    .isEqualTo(403);
+            assertThat(location(post(browser, CONNECTIONS + "/github/unbind", withCsrf(browser, Map.of()))))
+                    .isEqualTo("/login?identity=unlinked");
+            assertThat(get(browser, CONNECTIONS).statusCode()).isEqualTo(401);
+            assertThat(location(complete(browser, begin(browser, GITHUB), false)))
+                    .isEqualTo("/register/external");
         }
     }
 
@@ -167,6 +174,17 @@ class UpstreamSignInIntegrationTest {
             assertThat(accountCount()).isEqualTo(2);
             assertThat(get(browser, CONNECTIONS).body()).contains("\"canConfirmWithPassword\":false");
             assertThat(get(browser, SIGNUP).statusCode()).isEqualTo(404);
+            assertThat(location(post(browser, CONNECTIONS + "/google/unbind", withCsrf(browser, Map.of()))))
+                    .contains("error=last_method");
+            assertThat(location(post(browser, CONNECTIONS + "/github/bind", withCsrf(browser, Map.of()))))
+                    .isEqualTo("/oauth2/authorization/github");
+            assertThat(location(complete(browser, begin(browser, GITHUB), false)))
+                    .contains("bound=github");
+            assertThat(location(post(browser, CONNECTIONS + "/google/unbind", withCsrf(browser, Map.of()))))
+                    .isEqualTo("/login?identity=unlinked");
+            assertThat(get(browser, CONNECTIONS).statusCode()).isEqualTo(401);
+            assertThat(location(complete(browser, begin(browser, GITHUB), false)))
+                    .isEqualTo("/login?authenticated");
         }
     }
 

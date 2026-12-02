@@ -1,16 +1,9 @@
 package io.github.oatelauser.jauthhub;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,13 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 final class LocalRegistration {
 
-    private static final int PASSWORD_MIN_CHARACTERS = 12;
-    private static final int BCRYPT_MAX_BYTES = 72;
-    private static final int TOKEN_BYTES = 32;
     private static final Duration LINK_LIFETIME = Duration.ofMinutes(15);
     private static final Duration MAIL_RETRY_DELAY = Duration.ofMinutes(1);
-    private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final String DELETE_PROOF = "delete from jauth_registration_pending where token_digest = ?";
 
     private final JdbcTemplate jdbc;
@@ -64,7 +52,7 @@ final class LocalRegistration {
         if (!AccountFields.validUsername(username)) {
             return Outcome.INVALID_USERNAME;
         }
-        if (!validPassword(password)) {
+        if (!AccountFields.validPassword(password)) {
             return Outcome.INVALID_PASSWORD;
         }
         if (!emailRequired) {
@@ -81,16 +69,12 @@ final class LocalRegistration {
     }
 
     Outcome verify(String token, String browserId) {
-        if (!enabled
-                || !emailRequired
-                || token == null
-                || browserId == null
-                || !TOKEN.matcher(token).matches()) {
+        if (!enabled || !emailRequired || browserId == null || !AccountProof.valid(token)) {
             return Outcome.INVALID_VERIFICATION;
         }
-        String proofDigest = digest(token);
+        String proofDigest = AccountProof.digest(token);
         try {
-            return transactions.execute(status -> finishVerification(proofDigest, digest(browserId)));
+            return transactions.execute(status -> finishVerification(proofDigest, AccountProof.digest(browserId)));
         } catch (DuplicateKeyException exception) {
             jdbc.update(DELETE_PROOF, proofDigest);
             return Outcome.CONFLICT;
@@ -113,9 +97,10 @@ final class LocalRegistration {
         if (hasEmail(address)) {
             return Outcome.VERIFICATION_SENT;
         }
-        String token = freshToken();
-        String proofDigest = digest(token);
-        Pending pending = new Pending(username, passwords.encode(password), address, proofDigest, digest(browserId));
+        String token = AccountProof.generate();
+        String proofDigest = AccountProof.digest(token);
+        Pending pending =
+                new Pending(username, passwords.encode(password), address, proofDigest, AccountProof.digest(browserId));
         if (!remember(pending)) {
             return Outcome.VERIFICATION_SENT;
         }
@@ -206,28 +191,6 @@ final class LocalRegistration {
                 insert into jauth_local_account (id, username, password_hash, enabled, verified_email)
                 values (?, ?, ?, true, ?)
                 """, UUID.randomUUID().toString(), username, passwordHash, email);
-    }
-
-    private static boolean validPassword(String password) {
-        return password != null
-                && password.length() <= BCRYPT_MAX_BYTES
-                && password.codePointCount(0, password.length()) >= PASSWORD_MIN_CHARACTERS
-                && password.getBytes(StandardCharsets.UTF_8).length <= BCRYPT_MAX_BYTES;
-    }
-
-    private static String freshToken() {
-        byte[] bytes = new byte[TOKEN_BYTES];
-        RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    private static String digest(String value) {
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
     }
 
     record Settings(boolean enabled, boolean emailRequired, boolean available) {}

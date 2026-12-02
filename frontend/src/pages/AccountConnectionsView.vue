@@ -6,6 +6,7 @@ import {
   getCsrfFields,
   isGenericProviderId,
   isProviderId,
+  type AccountProvider,
   type AccountProviders,
   type CsrfFields,
   type ProviderId,
@@ -15,15 +16,19 @@ import { adminMessages } from '../locales/admin'
 import { developerMessages } from '../locales/developer'
 import { formatProviderName, messages } from '../locales/messages'
 import { providerMessages } from '../locales/providers'
+import { recoveryMessages } from '../locales/recovery'
 import ConfirmAccountAction from './ConfirmAccountAction.vue'
 import MfaSettingsPanel from './MfaSettingsPanel.vue'
+import PortalReloginButton from './PortalReloginButton.vue'
 
 const copy = messages.auth.connections
+const recovery = recoveryMessages['zh-CN']
 const sessionsCopy = messages.auth.grants.sessions
 const query = new URLSearchParams(window.location.search)
 const error = query.get('error')
 const initialError = error === 'password' || error === 'unavailable' || error === 'conflict' || error === 'expired'
-  ? copy.errors[error] : undefined
+  ? copy.errors[error] : error === 'last_method' ? recovery.connections.lastMethod
+    : error === 'reauth' ? recovery.connections.stale : undefined
 const bound = query.get('bound')
 const sessionError = query.get('session')
 const sessionNotice = sessionError === 'unavailable' || sessionError === 'expired'
@@ -34,8 +39,10 @@ const loading = ref(false)
 const issue = ref<'unauthorized' | 'unreachable'>()
 const selected = ref<ProviderId>()
 const password = ref<HTMLInputElement>()
+const bindHeading = ref<HTMLElement>()
 const submitting = ref<'bind' | 'logout'>()
 const confirmAllDevices = ref(false)
+const unlinkProvider = ref<AccountProvider>()
 const developerAccess = ref(false)
 const adminAccess = ref(false)
 const chosenProvider = computed(() => account.value?.providers.find(provider => provider.id === selected.value))
@@ -71,7 +78,8 @@ async function loadConnections() {
 async function chooseProvider(id: ProviderId) {
   selected.value = id
   await nextTick()
-  password.value?.focus()
+  const target = password.value ?? bindHeading.value
+  target?.focus()
 }
 
 async function cancelBinding() {
@@ -114,9 +122,15 @@ onMounted(loadConnections)
     </div>
 
     <template v-else-if="account && fields">
-      <a class="flow-link" href="/account/apps">{{ messages.auth.grants.applications.title }}</a>
+      <nav class="portal-links" :aria-label="adminMessages['zh-CN'].account">
+        <a class="flow-link" href="/account/apps">{{ messages.auth.grants.applications.title }}</a>
+        <a class="flow-link" href="/account/security">{{ recovery.password.title }}</a>
+      </nav>
       <p class="flow-intro">{{ copy.description }}</p>
-      <p v-if="initialError" class="flow-message" data-tone="error" role="alert">{{ initialError }}</p>
+      <div v-if="initialError" class="flow-message" data-tone="error" role="alert">
+        {{ initialError }}
+        <PortalReloginButton v-if="error === 'reauth'" />
+      </div>
       <p v-else-if="newlyLinked" class="flow-message" role="status">
         {{ formatProviderName(copy.success, newlyLinked.name) }}
       </p>
@@ -135,7 +149,12 @@ onMounted(loadConnections)
             </span>
           </div>
           <ElButton
-            v-if="provider.enabled && !provider.bound && account.canConfirmWithPassword"
+            v-if="provider.bound" class="flow-button secondary-button" aria-haspopup="dialog"
+            :aria-label="formatProviderName(recovery.connections.heading, provider.name)"
+            :disabled="!!submitting" @click="unlinkProvider = provider"
+          >{{ recovery.connections.remove }}</ElButton>
+          <ElButton
+            v-if="provider.enabled && !provider.bound"
             :id="'bind-' + provider.id"
             class="flow-button secondary-button"
             :aria-expanded="selected === provider.id"
@@ -149,14 +168,6 @@ onMounted(loadConnections)
         </li>
       </ul>
 
-      <p
-        v-if="!account.canConfirmWithPassword && account.providers.some(provider => provider.enabled && !provider.bound)"
-        class="flow-message"
-        role="status"
-      >
-        {{ copy.noPassword }}
-      </p>
-
       <form
         v-if="chosenProvider"
         id="bind-form"
@@ -167,20 +178,18 @@ onMounted(loadConnections)
         aria-labelledby="bind-title"
         @submit="submit"
       >
-        <h2 id="bind-title">{{ formatProviderName(copy.bindHeading, chosenProvider.name) }}</h2>
-        <p class="flow-help">{{ formatProviderName(copy.confirmHint, chosenProvider.name) }}</p>
+        <h2 id="bind-title" ref="bindHeading" tabindex="-1">{{ formatProviderName(copy.bindHeading, chosenProvider.name) }}</h2>
+        <p class="flow-help">
+          {{ formatProviderName(account.canConfirmWithPassword ? copy.confirmHint : recovery.connections.recentProof, chosenProvider.name) }}
+        </p>
         <input type="hidden" :name="fields.parameterName" :value="fields.token">
-        <label class="flow-label" for="bind-password">{{ copy.password }}</label>
-        <input
-          id="bind-password"
-          ref="password"
-          class="flow-input"
-          type="password"
-          name="password"
-          autocomplete="current-password"
-          maxlength="256"
-          required
-        >
+        <template v-if="account.canConfirmWithPassword">
+          <label class="flow-label" for="bind-password">{{ copy.password }}</label>
+          <input
+            id="bind-password" ref="password" class="flow-input" type="password" name="password"
+            autocomplete="current-password" maxlength="256" required
+          >
+        </template>
         <div class="flow-actions">
           <ElButton class="flow-button secondary-button" :disabled="!!submitting" @click="cancelBinding">{{ copy.cancel }}</ElButton>
           <ElButton class="flow-button" type="primary" native-type="submit" :aria-disabled="!!submitting">
@@ -190,10 +199,11 @@ onMounted(loadConnections)
       </form>
 
       <MfaSettingsPanel :csrf="fields" />
-      <nav v-if="developerAccess || adminAccess" class="portal-links" :aria-label="adminMessages['zh-CN'].account">
+      <nav v-if="developerAccess || adminAccess" class="portal-links" :aria-label="recovery.connections.management">
         <a v-if="developerAccess" class="flow-link" href="/developer/apps">{{ developerMessages['zh-CN'].home }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/catalog">{{ adminMessages['zh-CN'].title }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/providers">{{ providerMessages['zh-CN'].title }}</a>
+        <a v-if="adminAccess" class="flow-link" href="/admin/recovery">{{ recovery.admin.title }}</a>
       </nav>
       <section class="connection-session" aria-labelledby="sessions-title">
         <h2 id="sessions-title">{{ sessionsCopy.title }}</h2>
@@ -215,6 +225,16 @@ onMounted(loadConnections)
           </ElButton>
         </div>
       </section>
+      <ConfirmAccountAction
+        v-if="unlinkProvider"
+        :title="formatProviderName(recovery.connections.heading, unlinkProvider.name)"
+        :impact="recovery.connections.impact"
+        :csrf="fields"
+        :action="`/api/account/upstream/${unlinkProvider.id}/unbind`"
+        :confirm-label="recovery.connections.remove"
+        :pending-label="recovery.connections.working"
+        @close="unlinkProvider = undefined"
+      />
       <ConfirmAccountAction
         v-if="confirmAllDevices"
         :title="sessionsCopy.confirmTitle"

@@ -28,6 +28,24 @@ final class RegistrationMailer {
     }
 
     boolean send(String address, String token) {
+        return send(
+                address,
+                "验证你的 JAuth Hub 邮箱",
+                "请在发起注册时使用的浏览器中打开链接，并在 15 分钟内确认，完成账号创建。\n\n"
+                        + properties.issuer() + "/register/verify#token=" + token
+                        + "\n\n如果你没有申请注册，可忽略此邮件。");
+    }
+
+    boolean sendPasswordRecovery(String address, String token) {
+        return send(
+                address,
+                "重置你的 JAuth Hub 密码",
+                "请在 15 分钟内打开链接设置新密码。此链接仅可使用一次。\n\n"
+                        + properties.issuer() + "/password/reset#token=" + token
+                        + "\n\n如果你没有申请重置密码，可忽略此邮件。");
+    }
+
+    private boolean send(String address, String subject, String body) {
         MailSender sender = mail.getIfAvailable();
         if (from == null || sender == null) {
             return false;
@@ -35,10 +53,8 @@ final class RegistrationMailer {
         var message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(address);
-        message.setSubject("验证你的 JAuth Hub 邮箱");
-        message.setText("请在发起注册时使用的浏览器中打开链接，并在 15 分钟内确认，完成账号创建。\n\n"
-                + properties.issuer() + "/register/verify#token=" + token
-                + "\n\n如果你没有申请注册，可忽略此邮件。");
+        message.setSubject(subject);
+        message.setText(body);
         try {
             sender.send(message);
             return true;

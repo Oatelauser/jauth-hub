@@ -24,11 +24,14 @@ final class MfaController {
     private final MfaBrowserFlow flow;
     private final MfaCredentials credentials;
     private final UpstreamAccounts accounts;
+    private final FreshAuthentication fresh;
 
-    MfaController(MfaBrowserFlow flow, MfaCredentials credentials, UpstreamAccounts accounts) {
+    MfaController(
+            MfaBrowserFlow flow, MfaCredentials credentials, UpstreamAccounts accounts, FreshAuthentication fresh) {
         this.flow = flow;
         this.credentials = credentials;
         this.accounts = accounts;
+        this.fresh = fresh;
     }
 
     @GetMapping("/api/session/mfa")
@@ -46,15 +49,20 @@ final class MfaController {
 
     @PostMapping(path = "/api/account/mfa/start", consumes = FORM)
     ResponseEntity<Void> start(
-            @RequestParam String password, Authentication authentication, HttpServletRequest request) {
+            @RequestParam(required = false) String password,
+            Authentication authentication,
+            HttpServletRequest request) {
         if (request.getQueryString() != null) {
             return ResponseEntity.badRequest().build();
         }
         String id = authentication.getName();
-        if (!accounts.passwordMatches(id, password)) {
+        if (!fresh.isFresh(authentication)) {
+            return redirect("/account/connections?mfa=reauth");
+        }
+        if (accounts.canConfirmWithPassword(id) && !accounts.passwordMatches(id, password)) {
             return redirect("/account/connections?mfa=password");
         }
-        if (!flow.startSettings(request, id)) {
+        if (!flow.startSettings(request, authentication)) {
             return redirect("/account/connections?mfa=enrolled");
         }
         return redirect("/auth/mfa/setup");

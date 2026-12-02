@@ -19,6 +19,7 @@ import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -97,7 +98,17 @@ class AuthSecurityConfiguration {
     @Order(3)
     SecurityFilterChain applicationSecurity(
             HttpSecurity http, BrowserAccountSessions browserAccounts, MfaBrowserFlow mfa) throws Exception {
-        http.authorizeHttpRequests(requests -> requests.dispatcherTypeMatchers(DispatcherType.ERROR)
+        http.authorizeHttpRequests(requests -> {
+            configureSessionEndpoints(requests);
+            configurePortalEndpoints(requests);
+        });
+        configureBrowserSessionFilters(http, browserAccounts, mfa);
+        return http.build();
+    }
+
+    private static void configureSessionEndpoints(
+            AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry requests) {
+        requests.dispatcherTypeMatchers(DispatcherType.ERROR)
                 .permitAll()
                 .requestMatchers(
                         HttpMethod.GET,
@@ -107,6 +118,7 @@ class AuthSecurityConfiguration {
                         "/api/session/providers",
                         "/api/session/mfa",
                         "/api/session/registration",
+                        "/api/session/password-recovery",
                         "/api/session/external-signup")
                 .permitAll()
                 .requestMatchers(
@@ -114,6 +126,8 @@ class AuthSecurityConfiguration {
                         "/api/session/login",
                         "/api/session/registration",
                         "/api/session/registration/verify",
+                        "/api/session/password-recovery",
+                        "/api/session/password-recovery/complete",
                         "/api/session/mfa/verify",
                         "/api/session/mfa/setup",
                         "/api/session/mfa/enroll",
@@ -127,16 +141,23 @@ class AuthSecurityConfiguration {
                         "/api/authorization/consent",
                         "/api/account/upstream",
                         "/api/account/mfa",
+                        "/api/account/security",
                         "/api/account/authorizations")
                 .authenticated()
                 .requestMatchers(
                         HttpMethod.POST,
                         "/api/account/upstream/{provider}/bind",
+                        "/api/account/upstream/{provider}/unbind",
                         "/api/account/mfa/start",
+                        "/api/account/password",
                         "/api/account/authorizations/revoke",
                         "/api/account/sessions/revoke-all")
-                .authenticated()
-                .requestMatchers(HttpMethod.GET, "/api/developer/context", "/api/developer/apps")
+                .authenticated();
+    }
+
+    private static void configurePortalEndpoints(
+            AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry requests) {
+        requests.requestMatchers(HttpMethod.GET, "/api/developer/context", "/api/developer/apps")
                 .authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/developer/apps/{id}")
                 .authenticated()
@@ -150,10 +171,14 @@ class AuthSecurityConfiguration {
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/admin/developers", "/api/admin/catalog", "/api/admin/providers")
                 .hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/admin/accounts/recovery-target")
+                .hasRole("ADMIN")
                 .requestMatchers(
                         HttpMethod.POST,
                         "/api/admin/catalog/resources",
                         "/api/admin/catalog/scopes",
+                        "/api/admin/accounts/{id}/password-recovery",
+                        "/api/admin/accounts/{id}/mfa-reset",
                         "/api/admin/providers")
                 .hasRole("ADMIN")
                 .requestMatchers(
@@ -164,9 +189,7 @@ class AuthSecurityConfiguration {
                         "/api/admin/providers/{id}/enabled")
                 .hasRole("ADMIN")
                 .anyRequest()
-                .denyAll());
-        configureBrowserSessionFilters(http, browserAccounts, mfa);
-        return http.build();
+                .denyAll();
     }
 
     private static void configureBrowserSessionFilters(
@@ -189,8 +212,8 @@ class AuthSecurityConfiguration {
                 .loginProcessingUrl("/api/session/login")
                 // Primary password proof is scoped to MFA until the application explicitly saves a full context.
                 .securityContextRepository(new NullSecurityContextRepository())
-                .successHandler((request, response, authentication) -> mfa.primarySucceeded(
-                        request, response, authentication.getName(), "true".equals(request.getParameter("remember"))))
+                .successHandler((request, response, authentication) -> mfa.passwordSucceeded(
+                        request, response, authentication, "true".equals(request.getParameter("remember"))))
                 .failureHandler((request, response, exception) ->
                         BrowserAuthorizationJourney.redirect(response, BrowserAuthorizationJourney.Page.ERROR)));
         http.logout(logout -> logout.logoutUrl("/api/session/logout")

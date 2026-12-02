@@ -1,11 +1,14 @@
 package io.github.oatelauser.jauthhub;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 final class AccountFields {
 
+    private static final int PASSWORD_MIN_CHARACTERS = 12;
+    private static final int BCRYPT_MAX_BYTES = 72;
     private static final int MAX_EMAIL_LENGTH = 254;
     private static final String DOMAIN_HYPHEN = "-";
     private static final Pattern USERNAME = Pattern.compile("[a-zA-Z0-9_.-]{1,96}");
@@ -17,6 +20,17 @@ final class AccountFields {
 
     static boolean validUsername(String username) {
         return username != null && USERNAME.matcher(username).matches();
+    }
+
+    static boolean validPassword(String password) {
+        return matchesBcryptLength(password)
+                && password.codePointCount(0, password.length()) >= PASSWORD_MIN_CHARACTERS;
+    }
+
+    static boolean matchesBcryptLength(String password) {
+        return password != null
+                && password.length() <= BCRYPT_MAX_BYTES
+                && password.getBytes(StandardCharsets.UTF_8).length <= BCRYPT_MAX_BYTES;
     }
 
     static String verifiedEmail(String email) {

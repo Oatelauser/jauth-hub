@@ -22,16 +22,19 @@ class AccountGrants {
     private final RegisteredClientRepository clients;
     private final OAuth2AuthorizationConsentService consents;
     private final AuthorizationAccountGuard guard;
+    private final AccountAccessRevocation revocation;
 
     AccountGrants(
             JdbcTemplate jdbc,
             RegisteredClientRepository clients,
             OAuth2AuthorizationConsentService consents,
-            AuthorizationAccountGuard guard) {
+            AuthorizationAccountGuard guard,
+            AccountAccessRevocation revocation) {
         this.jdbc = jdbc;
         this.clients = clients;
         this.consents = consents;
         this.guard = guard;
+        this.revocation = revocation;
     }
 
     List<Application> list(String accountId) {
@@ -78,8 +81,7 @@ class AccountGrants {
             return false;
         }
         String accountId = authentication.getName();
-        jdbc.update("update jauth_local_account set security_version = security_version + 1 where id = ?", accountId);
-        jdbc.update("delete from oauth2_authorization where principal_name = ?", accountId);
+        revocation.revokeLocked(accountId);
         audit("account.sessions_revoked", accountId, null);
         return true;
     }

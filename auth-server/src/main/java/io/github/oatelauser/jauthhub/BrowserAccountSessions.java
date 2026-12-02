@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -77,6 +78,18 @@ final class BrowserAccountSessions {
 
     static boolean matchesVersion(Object details, long version) {
         return details instanceof Map<?, ?> values && Long.toString(version).equals(values.get(SECURITY_VERSION));
+    }
+
+    static long version(Authentication authentication) {
+        if (authentication.getDetails() instanceof Map<?, ?> details
+                && details.get(SECURITY_VERSION) instanceof String value) {
+            try {
+                return Long.parseLong(value);
+            } catch (NumberFormatException ex) {
+                return -1;
+            }
+        }
+        return -1;
     }
 
     void establish(HttpServletRequest request, HttpServletResponse response, Account account, boolean remember) {

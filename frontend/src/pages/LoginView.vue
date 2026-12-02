@@ -6,12 +6,16 @@ import { getServiceReadiness } from '../api/readiness'
 import { getLocalRegistration } from '../api/registration'
 import atrium from '../assets/atrium.webp'
 import { formatProviderName, messages } from '../locales/messages'
+import { recoveryMessages } from '../locales/recovery'
 
 const copy = messages.auth.login
+const recovery = recoveryMessages['zh-CN']
 const query = new URLSearchParams(window.location.search)
 const invalidCredentials = query.has('error')
 const expired = query.has('expired')
 const signedOutAllDevices = query.has('all-devices')
+const passwordChanged = query.get('password') === 'changed'
+const identityUnlinked = query.get('identity') === 'unlinked'
 const upstream = query.get('upstream')
 const upstreamMessage = upstream === 'expired' ? copy.upstreamExpired
   : upstream === 'disabled' ? copy.upstreamDisabled
@@ -80,6 +84,8 @@ onMounted(() => {
       <p v-else-if="invalidCredentials" class="flow-message" data-tone="error" role="alert">{{ copy.invalid }}</p>
       <p v-else-if="upstreamMessage" class="flow-message" data-tone="error" role="alert">{{ upstreamMessage }}</p>
       <p v-else-if="fields?.authenticated" class="flow-message" role="status">{{ copy.signedIn }}</p>
+      <p v-else-if="fields && passwordChanged" class="flow-message" role="status">{{ recovery.reset.changed }}</p>
+      <p v-else-if="fields && identityUnlinked" class="flow-message" role="status">{{ recovery.connections.done }}</p>
       <p v-else-if="fields && signedOutAllDevices" class="flow-message" role="status">
         {{ messages.auth.grants.sessions.signedOut }}
       </p>
@@ -111,6 +117,9 @@ onMounted(() => {
         <ElButton class="flow-button login-button" type="primary" @click="loadForm">{{ copy.retry }}</ElButton>
       </div>
       <a v-if="fields?.authenticated" class="flow-link" href="/account/connections">{{ copy.connections }}</a>
+      <a v-if="fields && !fields.authenticated && !expired" class="flow-link recovery-link" href="/password/forgot">
+        {{ recovery.forgot.link }}
+      </a>
       <section
         v-if="fields && !fields.authenticated && !expired && (providers.length || providerListFailed)"
         class="provider-panel"
@@ -208,7 +217,8 @@ input:not([type=hidden], [type=checkbox]) + label:not(.remember-login) {
   margin-block-start: var(--space-md);
 }
 
-.signup-link {
+.signup-link,
+.recovery-link {
   margin-block-start: var(--space-sm);
 }
 

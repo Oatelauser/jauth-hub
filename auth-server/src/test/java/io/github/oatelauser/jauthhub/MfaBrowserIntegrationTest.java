@@ -38,6 +38,9 @@ class MfaBrowserIntegrationTest {
     private static final String LOGGED_IN = "/login?authenticated";
     private static final String MANAGE_PROVIDERS = "/api/admin/providers";
     private static final String LOGIN_PROVIDERS = "/api/session/providers";
+    private static final String RECOVERY = "/api/session/password-recovery";
+    private static final String SECURITY = "/api/account/security";
+    private static final String ADMIN_ACCOUNTS = "/api/admin/accounts/";
     private static final String BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final int SYMBOL_BITS = 5;
     private static final int STEP_SECONDS = 30;
@@ -118,6 +121,68 @@ class MfaBrowserIntegrationTest {
                             "update jauth_local_account set security_version = security_version + 1 where username = ?",
                             USER);
             assertThat(get(browser, SETTINGS).statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void administratorIssuesIntranetResetAndOldSessionsCannotContinue() throws Exception {
+        String target = ADMIN_ACCOUNTS + "recovery-target?username=" + USER;
+        try (var admin = browser();
+                var user = browser();
+                var reset = browser()) {
+            assertThat(json(get(reset, RECOVERY)))
+                    .containsEntry("mode", "intranet")
+                    .containsEntry("available", true);
+            assertThat(get(admin, target).statusCode()).isEqualTo(401);
+            assertThat(location(login(user, USER))).isEqualTo(LOGGED_IN);
+            assertThat(get(user, target).statusCode()).isEqualTo(403);
+            assertThat(location(login(admin, ADMIN))).isEqualTo("/auth/mfa/setup");
+            String interaction = (String) json(get(admin, MFA)).get(INTERACTION_ID);
+            enroll(admin, interaction);
+            assertThat(location(submit(admin, MFA + "/complete", Map.of(INTERACTION_ID, interaction))))
+                    .isEqualTo(LOGGED_IN);
+
+            var account = JSONObjectUtils.getJSONObject(json(get(admin, target)), "data");
+            assertThat(account)
+                    .containsEntry("username", USER)
+                    .containsEntry("hasPassword", true)
+                    .containsEntry("intranetRecovery", true);
+            String resetPath = ADMIN_ACCOUNTS + account.get("id") + "/password-recovery";
+            assertThat(providerJson(admin, resetPath, "POST", Map.of("confirmed", false))
+                            .statusCode())
+                    .isEqualTo(400);
+            var issue = providerJson(admin, resetPath, "POST", Map.of("confirmed", true));
+            assertThat(issue.statusCode()).isEqualTo(200);
+            assertThat(issue.headers().firstValue("Cache-Control")).contains("no-store");
+            String proof = JSONObjectUtils.getString(JSONObjectUtils.getJSONObject(json(issue), "data"), "token");
+            var newPassword = UUID.randomUUID().toString();
+            var replacement = Map.of("token", proof, "newPassword", newPassword);
+            assertThat(json(submit(reset, RECOVERY + "/complete", replacement))).containsEntry("status", "changed");
+            assertThat(json(submit(reset, RECOVERY + "/complete", replacement)))
+                    .containsEntry("code", "invalid_challenge");
+            assertThat(get(reset, SECURITY).statusCode()).isEqualTo(401);
+            assertThat(get(user, SECURITY).statusCode()).isEqualTo(401);
+            assertThat(location(login(user, USER))).isNotEqualTo(LOGGED_IN);
+            assertThat(location(submit(user, "/api/session/login", Map.of("username", USER, "password", newPassword))))
+                    .isEqualTo(LOGGED_IN);
+        }
+    }
+
+    @Test
+    void passwordChangeRequiresCurrentPasswordAndEndsAllBrowserSessions() throws Exception {
+        try (var current = browser();
+                var second = browser()) {
+            assertThat(location(login(current, USER))).isEqualTo(LOGGED_IN);
+            assertThat(location(login(second, USER))).isEqualTo(LOGGED_IN);
+            var path = "/api/account/password";
+            var replacement = UUID.randomUUID().toString();
+            assertThat(json(submit(current, path, Map.of("currentPassword", "wrong", "newPassword", replacement))))
+                    .containsEntry("code", "invalid_current_password");
+            assertThat(json(get(current, SECURITY))).containsEntry("hasPassword", true);
+            assertThat(json(submit(current, path, Map.of("currentPassword", password, "newPassword", replacement))))
+                    .containsEntry("status", "changed");
+            assertThat(get(current, SECURITY).statusCode()).isEqualTo(401);
+            assertThat(get(second, SECURITY).statusCode()).isEqualTo(401);
         }
     }
 

@@ -16,9 +16,13 @@ final class FreshAuthentication {
     }
 
     void require(Authentication authentication) {
-        if (!isFresh(authentication.getDetails(), Instant.now())) {
+        if (!isFresh(authentication)) {
             throw new RequiredException();
         }
+    }
+
+    boolean isFresh(Authentication authentication) {
+        return isFresh(authentication.getDetails(), Instant.now());
     }
 
     private boolean isFresh(Object value, Instant now) {

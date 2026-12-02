@@ -29,6 +29,7 @@ class UpstreamAccountsIntegrationTest {
     private static final boolean MAIL_REQUIRED = true;
     private static final boolean NO_MAIL = false;
     private static final long DEPLOYED_PROVIDER = 0L;
+    private static final long INITIAL_ACCOUNT_VERSION = 0L;
     private static final long CONCURRENCY_TIMEOUT_SECONDS = 10L;
 
     @Test
@@ -47,7 +48,8 @@ class UpstreamAccountsIntegrationTest {
             var identity = github("101");
 
             assertThat(service.signupStatus(identity)).isEqualTo(UpstreamAccounts.SignupStatus.CLOSED);
-            assertThat(service.findLocalAccountId(identity)).isEmpty();
+            assertThat(service.findLocalAccount(identity).map(BrowserAccountSessions.Account::id))
+                    .isEmpty();
             assertThatThrownBy(() -> service.create(identity, "automatic", DEPLOYED_PROVIDER))
                     .isInstanceOfSatisfying(
                             UpstreamAccounts.AccountException.class,
@@ -56,19 +58,20 @@ class UpstreamAccountsIntegrationTest {
             assertThat(service.passwordMatches(accountId, password)).isTrue();
             assertThat(service.passwordMatches(accountId, password + "-wrong")).isFalse();
             assertThat(service.passwordMatches(accountId, "语".repeat(25))).isFalse();
-            service.bind(accountId, identity, DEPLOYED_PROVIDER);
-            service.bind(accountId, identity, DEPLOYED_PROVIDER);
+            service.bind(accountId, identity, DEPLOYED_PROVIDER, INITIAL_ACCOUNT_VERSION);
+            service.bind(accountId, identity, DEPLOYED_PROVIDER, INITIAL_ACCOUNT_VERSION);
 
-            assertThat(service.findLocalAccountId(identity)).contains(accountId);
+            assertThat(service.findLocalAccount(identity).map(BrowserAccountSessions.Account::id))
+                    .contains(accountId);
             assertThat(service.boundProviders(accountId)).containsExactly("github");
-            assertThatThrownBy(() -> service.bind(accountId, github("102"), DEPLOYED_PROVIDER))
+            assertThatThrownBy(() -> service.bind(accountId, github("102"), DEPLOYED_PROVIDER, INITIAL_ACCOUNT_VERSION))
                     .isInstanceOfSatisfying(
                             UpstreamAccounts.AccountException.class,
                             failure -> assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.CONFLICT));
 
             jdbc.update("update jauth_local_account set enabled = false where id = ?", accountId);
             assertThat(service.canConfirmWithPassword(accountId)).isFalse();
-            assertThatThrownBy(() -> service.findLocalAccountId(identity))
+            assertThatThrownBy(() -> service.findLocalAccount(identity).map(BrowserAccountSessions.Account::id))
                     .isInstanceOfSatisfying(
                             UpstreamAccounts.AccountException.class,
                             failure ->
@@ -82,11 +85,15 @@ class UpstreamAccountsIntegrationTest {
             var service = context.getBean(UpstreamAccounts.class);
             var jdbc = context.getBean(JdbcTemplate.class);
             var identity = github("301");
-            String accountId = service.create(identity, "upstream-only", DEPLOYED_PROVIDER);
+            String accountId =
+                    service.create(identity, "upstream-only", DEPLOYED_PROVIDER).id();
 
-            assertThat(service.findLocalAccountId(identity)).contains(accountId);
-            assertThat(service.findLocalAccountId(google("301", null))).isEmpty();
-            assertThat(service.findLocalAccountId(new UpstreamIdentity("github", "https://other.example", "301", null)))
+            assertThat(service.findLocalAccount(identity).map(BrowserAccountSessions.Account::id))
+                    .contains(accountId);
+            assertThat(service.findLocalAccount(google("301", null)).map(BrowserAccountSessions.Account::id))
+                    .isEmpty();
+            assertThat(service.findLocalAccount(new UpstreamIdentity("github", "https://other.example", "301", null))
+                            .map(BrowserAccountSessions.Account::id))
                     .isEmpty();
             assertThat(service.canConfirmWithPassword(accountId)).isFalse();
             assertThatThrownBy(() -> new LocalAccountServiceImpl(jdbc).loadUserByUsername("upstream-only"))
@@ -129,15 +136,19 @@ class UpstreamAccountsIntegrationTest {
             var jdbc = context.getBean(JdbcTemplate.class);
             var original = google("801", "owner@example.org");
             var conflict = google("802", "OWNER@example.ORG");
-            String accountId = service.create(original, "owner", DEPLOYED_PROVIDER);
+            String accountId =
+                    service.create(original, "owner", DEPLOYED_PROVIDER).id();
 
-            assertThat(service.findLocalAccountId(conflict)).isEmpty();
+            assertThat(service.findLocalAccount(conflict).map(BrowserAccountSessions.Account::id))
+                    .isEmpty();
             assertThatThrownBy(() -> service.create(conflict, "new-owner", DEPLOYED_PROVIDER))
                     .isInstanceOfSatisfying(
                             UpstreamAccounts.AccountException.class,
                             failure -> assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.CONFLICT));
-            assertThat(service.findLocalAccountId(original)).contains(accountId);
-            assertThat(service.findLocalAccountId(conflict)).isEmpty();
+            assertThat(service.findLocalAccount(original).map(BrowserAccountSessions.Account::id))
+                    .contains(accountId);
+            assertThat(service.findLocalAccount(conflict).map(BrowserAccountSessions.Account::id))
+                    .isEmpty();
             assertThat(jdbc.queryForObject("select count(*) from jauth_local_account", Integer.class))
                     .isEqualTo(1);
         }
@@ -162,16 +173,19 @@ class UpstreamAccountsIntegrationTest {
             var claimed = google("851", "OWNER@example.org");
             var unclaimed = google("852", "unclaimed@example.org");
 
-            assertThatThrownBy(() -> service.bind(otherId, claimed, DEPLOYED_PROVIDER))
+            assertThatThrownBy(() -> service.bind(otherId, claimed, DEPLOYED_PROVIDER, INITIAL_ACCOUNT_VERSION))
                     .isInstanceOfSatisfying(
                             UpstreamAccounts.AccountException.class,
                             failure -> assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.CONFLICT));
-            assertThat(service.findLocalAccountId(claimed)).isEmpty();
-            service.bind(ownerId, claimed, DEPLOYED_PROVIDER);
-            service.bind(otherId, unclaimed, DEPLOYED_PROVIDER);
+            assertThat(service.findLocalAccount(claimed).map(BrowserAccountSessions.Account::id))
+                    .isEmpty();
+            service.bind(ownerId, claimed, DEPLOYED_PROVIDER, INITIAL_ACCOUNT_VERSION);
+            service.bind(otherId, unclaimed, DEPLOYED_PROVIDER, INITIAL_ACCOUNT_VERSION);
 
-            assertThat(service.findLocalAccountId(claimed)).contains(ownerId);
-            assertThat(service.findLocalAccountId(unclaimed)).contains(otherId);
+            assertThat(service.findLocalAccount(claimed).map(BrowserAccountSessions.Account::id))
+                    .contains(ownerId);
+            assertThat(service.findLocalAccount(unclaimed).map(BrowserAccountSessions.Account::id))
+                    .contains(otherId);
             assertThat(jdbc.queryForObject(
                             "select verified_email from jauth_local_account where id = ?", String.class, otherId))
                     .isNull();
@@ -192,7 +206,8 @@ class UpstreamAccountsIntegrationTest {
 
             assertThat(first.get(CONCURRENCY_TIMEOUT_SECONDS, TimeUnit.SECONDS))
                     .isNotEqualTo(second.get(CONCURRENCY_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-            assertThat(service.findLocalAccountId(identity)).isPresent();
+            assertThat(service.findLocalAccount(identity).map(BrowserAccountSessions.Account::id))
+                    .isPresent();
             assertThat(jdbc.queryForObject("select count(*) from jauth_local_account", Integer.class))
                     .isEqualTo(1);
             assertThat(jdbc.queryForObject("select count(*) from jauth_upstream_identity", Integer.class))

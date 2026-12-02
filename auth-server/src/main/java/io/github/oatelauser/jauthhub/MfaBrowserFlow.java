@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -26,12 +27,27 @@ final class MfaBrowserFlow {
         this.credentials = credentials;
     }
 
+    void passwordSucceeded(
+            HttpServletRequest request, HttpServletResponse response, Authentication authentication, boolean remember) {
+        // A password verified before a revocation cannot start MFA or a session at the new account version.
+        BrowserAccountSessions.Account account = null;
+        if (authentication.getPrincipal() instanceof LocalAccountServiceImpl.Credential credential) {
+            account = accounts.activeAccount(credential.getUsername())
+                    .filter(current -> current.version() == credential.version())
+                    .orElse(null);
+        }
+        primarySucceeded(request, response, account, remember);
+    }
+
     void primarySucceeded(
-            HttpServletRequest request, HttpServletResponse response, String accountId, boolean remember) {
+            HttpServletRequest request,
+            HttpServletResponse response,
+            BrowserAccountSessions.Account account,
+            boolean remember) {
         accounts.clear(request, response);
         discard(request);
-        var account = accounts.activeAccount(accountId).orElse(null);
-        if (account == null) {
+        if (account == null
+                || accounts.activeAccount(account.id()).filter(account::equals).isEmpty()) {
             BrowserAuthorizationJourney.redirect(response, BrowserAuthorizationJourney.Page.ERROR);
             return;
         }
@@ -48,8 +64,10 @@ final class MfaBrowserFlow {
         finishLogin(request, response, account, remember);
     }
 
-    boolean startSettings(HttpServletRequest request, String accountId) {
-        return accounts.activeAccount(accountId)
+    boolean startSettings(HttpServletRequest request, Authentication authentication) {
+        return accounts.activeAccount(authentication.getName())
+                .filter(account ->
+                        BrowserAccountSessions.matchesVersion(authentication.getDetails(), account.version()))
                 .filter(account -> !credentials.enrolled(account.id()))
                 .map(account -> {
                     begin(request, account, Stage.SETTINGS_SETUP, false, SETTINGS_LIFETIME);
@@ -88,7 +106,7 @@ final class MfaBrowserFlow {
         if (setup == null || !setup.id().equals(setupId)) {
             throw new ExpiredException();
         }
-        var recovery = credentials.enroll(flow.accountId(), setup.sealedKey(), code);
+        var recovery = credentials.enroll(flow.accountId(), flow.securityVersion(), setup.sealedKey(), code);
         if (!recovery.isEmpty()) {
             store(request, flow.awaitingAcknowledgement());
         }
@@ -101,7 +119,7 @@ final class MfaBrowserFlow {
                 .orElse(null);
         if (flow == null) {
             redirect(response, Page.EXPIRED);
-        } else if (credentials.verify(flow.accountId(), code, recovery)) {
+        } else if (credentials.verify(flow.accountId(), flow.securityVersion(), code, recovery)) {
             complete(request, response, flow);
         } else {
             redirect(response, recovery ? Page.BAD_RECOVERY_CODE : Page.BAD_CODE);

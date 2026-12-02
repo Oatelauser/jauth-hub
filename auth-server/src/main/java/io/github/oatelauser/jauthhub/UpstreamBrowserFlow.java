@@ -38,11 +38,15 @@ final class UpstreamBrowserFlow {
         this.mfa = mfa;
     }
 
-    void authorizeBinding(HttpServletRequest request, String providerId, String localId) {
+    void authorizeBinding(HttpServletRequest request, String providerId, Authentication authentication) {
         request.getSession(true)
                 .setAttribute(
                         BINDING,
-                        new BindingIntent(providerId, localId, Instant.now().plus(BINDING_PROOF_LIFETIME)));
+                        new BindingIntent(
+                                providerId,
+                                authentication.getName(),
+                                Instant.now().plus(BINDING_PROOF_LIFETIME),
+                                BrowserAccountSessions.version(authentication)));
     }
 
     boolean begin(HttpServletRequest request, String providerId, String state, long version) {
@@ -65,7 +69,9 @@ final class UpstreamBrowserFlow {
         }
         session.removeAttribute(SIGNUP);
         boolean remember = "true".equals(request.getParameter("remember"));
-        session.setAttribute(ATTEMPT, new Attempt(providerId, state, currentId, expires, remember, version));
+        long accountVersion = binding == null ? -1 : binding.accountVersion();
+        session.setAttribute(
+                ATTEMPT, new Attempt(providerId, state, currentId, expires, remember, version, accountVersion));
         return true;
     }
 
@@ -138,9 +144,12 @@ final class UpstreamBrowserFlow {
     }
 
     void completeLocalLogin(
-            HttpServletRequest request, HttpServletResponse response, String accountId, boolean remember) {
+            HttpServletRequest request,
+            HttpServletResponse response,
+            BrowserAccountSessions.Account account,
+            boolean remember) {
         cancelSignup(request);
-        mfa.primarySucceeded(request, response, accountId, remember);
+        mfa.primarySucceeded(request, response, account, remember);
     }
 
     private void finishExternalSignIn(
@@ -149,7 +158,7 @@ final class UpstreamBrowserFlow {
             redirectFailure(response, attempt);
             return;
         }
-        var account = accounts.findLocalAccountId(identity);
+        var account = accounts.findLocalAccount(identity);
         if (account.isPresent()) {
             completeLocalLogin(request, response, account.get(), attempt.remember());
             return;
@@ -173,7 +182,7 @@ final class UpstreamBrowserFlow {
             redirectFailure(response, attempt);
             return;
         }
-        accounts.bind(attempt.localId(), identity, attempt.version());
+        accounts.bind(attempt.localId(), identity, attempt.version(), attempt.accountVersion());
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         if (UpstreamProviderConfiguration.GITHUB.equals(identity.providerId())) {
             response.setHeader(HttpHeaders.LOCATION, "/account/connections?bound=github");
@@ -237,12 +246,19 @@ final class UpstreamBrowserFlow {
         response.setHeader(HttpHeaders.LOCATION, "/account/connections?error=conflict");
     }
 
-    private record BindingIntent(String providerId, String localId, Instant expiresAt) implements Serializable {
+    private record BindingIntent(String providerId, String localId, Instant expiresAt, long accountVersion)
+            implements Serializable {
         private static final long serialVersionUID = 1L;
     }
 
     private record Attempt(
-            String providerId, String state, String localId, Instant expiresAt, boolean remember, long version)
+            String providerId,
+            String state,
+            String localId,
+            Instant expiresAt,
+            boolean remember,
+            long version,
+            long accountVersion)
             implements Serializable {
         private static final long serialVersionUID = 1L;
     }

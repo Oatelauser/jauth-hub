@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElButton } from 'element-plus/es/components/button/index.mjs'
-import type { CsrfFields } from '../api/authorization'
+import type { CsrfFields, ProviderId } from '../api/authorization'
 import { messages } from '../locales/messages'
 
 defineProps<{
   title: string
   impact: string
-  action: '/api/account/authorizations/revoke' | '/api/account/sessions/revoke-all'
+  action: '/api/account/authorizations/revoke' | '/api/account/sessions/revoke-all' | `/api/account/upstream/${ProviderId}/unbind`
   csrf: CsrfFields
   applicationId?: string
   confirmLabel: string

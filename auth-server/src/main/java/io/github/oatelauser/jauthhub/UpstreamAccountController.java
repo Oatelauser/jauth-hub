@@ -23,11 +23,20 @@ final class UpstreamAccountController {
     private final UpstreamCatalog catalog;
     private final UpstreamAccounts accounts;
     private final UpstreamBrowserFlow flow;
+    private final FreshAuthentication fresh;
+    private final AccountIdentityUnlink unlink;
 
-    UpstreamAccountController(UpstreamCatalog catalog, UpstreamAccounts accounts, UpstreamBrowserFlow flow) {
+    UpstreamAccountController(
+            UpstreamCatalog catalog,
+            UpstreamAccounts accounts,
+            UpstreamBrowserFlow flow,
+            FreshAuthentication fresh,
+            AccountIdentityUnlink unlink) {
         this.catalog = catalog;
         this.accounts = accounts;
         this.flow = flow;
+        this.fresh = fresh;
+        this.unlink = unlink;
     }
 
     @GetMapping("/api/session/providers")
@@ -50,7 +59,7 @@ final class UpstreamAccountController {
     @PostMapping(path = "/api/account/upstream/{provider}/bind", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     ResponseEntity<Void> bind(
             @PathVariable String provider,
-            @RequestParam String password,
+            @RequestParam(required = false) String password,
             Authentication authentication,
             HttpServletRequest request) {
         if (request.getQueryString() != null) {
@@ -59,15 +68,39 @@ final class UpstreamAccountController {
         if (!catalog.enabled(provider)) {
             return redirect("/account/connections?error=unavailable");
         }
+        if (!fresh.isFresh(authentication)) {
+            return redirect("/account/connections?error=reauth");
+        }
         String account = authentication.getName();
-        if (!accounts.passwordMatches(account, password)) {
+        if (accounts.canConfirmWithPassword(account) && !accounts.passwordMatches(account, password)) {
             return redirect("/account/connections?error=password");
         }
         if (accounts.boundProviders(account).contains(provider)) {
             return redirect("/account/connections?error=conflict");
         }
-        flow.authorizeBinding(request, provider, account);
+        flow.authorizeBinding(request, provider, authentication);
         return redirect(UpstreamProviderConfiguration.START_PATH + "/" + provider);
+    }
+
+    @PostMapping(
+            path = "/api/account/upstream/{provider}/unbind",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    ResponseEntity<Void> unbind(
+            @PathVariable String provider, Authentication authentication, HttpServletRequest request) {
+        if (request.getQueryString() != null || !UpstreamCatalog.knownId(provider)) {
+            return ResponseEntity.badRequest().build();
+        }
+        if (!fresh.isFresh(authentication)) {
+            return redirect("/account/connections?error=reauth");
+        }
+        return switch (unlink.remove(authentication, provider)) {
+            case REMOVED -> {
+                AccountRecoveryController.endSession(request);
+                yield redirect("/login?identity=unlinked");
+            }
+            case LAST_METHOD -> redirect("/account/connections?error=last_method");
+            case INVALID -> redirect("/account/connections?error=conflict");
+        };
     }
 
     @GetMapping("/api/session/external-signup")
@@ -101,8 +134,8 @@ final class UpstreamAccountController {
             return;
         }
         try {
-            String accountId = accounts.create(pending.identity(), username, pending.version());
-            flow.completeLocalLogin(request, response, accountId, pending.remember());
+            var account = accounts.create(pending.identity(), username, pending.version());
+            flow.completeLocalLogin(request, response, account, pending.remember());
         } catch (UpstreamAccounts.AccountException failure) {
             switch (failure.reason()) {
                 case INVALID_USERNAME -> redirectSignup(response, SignupError.USERNAME);

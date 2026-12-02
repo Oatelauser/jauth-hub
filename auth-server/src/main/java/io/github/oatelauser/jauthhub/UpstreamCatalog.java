@@ -2,6 +2,7 @@ package io.github.oatelauser.jauthhub;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.OptionalLong;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -58,8 +59,15 @@ final class UpstreamCatalog {
     }
 
     boolean matchesVersion(String id, long version) {
+        OptionalLong active = availableVersion(id);
+        return active.isPresent() && active.getAsLong() == version;
+    }
+
+    OptionalLong availableVersion(String id) {
         var registration = registration(id);
-        return registration != null && UpstreamRuntimeRegistry.versionOf(registration) == version;
+        return registration == null
+                ? OptionalLong.empty()
+                : OptionalLong.of(UpstreamRuntimeRegistry.versionOf(registration));
     }
 
     private ClientRegistration registration(String id) {

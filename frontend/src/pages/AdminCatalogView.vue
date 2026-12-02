@@ -16,6 +16,7 @@ import type { PortalIssue } from '../api/portal'
 import { adminMessages } from '../locales/admin'
 import { messages } from '../locales/messages'
 import { providerMessages } from '../locales/providers'
+import { recoveryMessages } from '../locales/recovery'
 import AdminCatalogForm, { type CatalogDraft } from './AdminCatalogForm.vue'
 import AdminDeveloperPanel from './AdminDeveloperPanel.vue'
 import PortalActionDialog, { type PortalDialogState } from './PortalActionDialog.vue'
@@ -178,6 +179,7 @@ onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
     <div class="admin-nav developer-back">
       <a class="flow-link" href="/account/connections">{{ copy.account }}</a>
       <a v-if="!loading && !issue" class="flow-link" href="/admin/providers">{{ providerMessages['zh-CN'].title }}</a>
+      <a v-if="!loading && !issue" class="flow-link" href="/admin/recovery">{{ recoveryMessages['zh-CN'].admin.title }}</a>
     </div>
     <header class="developer-header">
       <div>

@@ -8,7 +8,10 @@ import PortalReloginButton from './PortalReloginButton.vue'
 
 export type PortalDialogState =
   | { type: 'confirm'; name: string; title: string; detail: string; confirm: string; danger: boolean }
-  | { type: 'secret'; name: string; value: string; previousValidUntil?: string | null; identifier?: string }
+  | {
+    type: 'secret'; name: string; value: string; previousValidUntil?: string | null; identifier?: string
+    labels?: { title: string; note: string; label: string; acknowledge: string }
+  }
 
 const props = defineProps<{ state?: PortalDialogState; busy: boolean; issue?: PortalIssue; issueText?: string }>()
 const emit = defineEmits<{ dismiss: []; confirm: [] }>()
@@ -80,22 +83,24 @@ async function copySecret() {
       </div>
     </template>
     <template v-else-if="state?.type === 'secret'">
-      <h2 id="portal-dialog-title">{{ copy.secret.title }}</h2>
+      <h2 id="portal-dialog-title">{{ (state.labels ?? copy.secret).title }}</h2>
       <p class="developer-dialog-app">{{ state.name }}</p>
-      <p>{{ copy.secret.note }}</p>
+      <p>{{ (state.labels ?? copy.secret).note }}</p>
       <p v-if="state.identifier">{{ copy.clientId }} <code>{{ state.identifier }}</code></p>
       <p v-if="state.previousValidUntil">
         {{ copy.secret.previousValidUntil }}
         <time :datetime="state.previousValidUntil">{{ new Date(state.previousValidUntil).toLocaleString('zh-CN') }}</time>
       </p>
-      <label class="developer-label" for="developer-secret-value">{{ copy.secret.label }}</label>
+      <label class="developer-label" for="developer-secret-value">{{ (state.labels ?? copy.secret).label }}</label>
       <div class="developer-secret">
         <input id="developer-secret-value" ref="secretInput" :value="state.value" readonly autocomplete="off" spellcheck="false">
         <ElButton class="flow-button secondary-button" data-initial-focus @click="copySecret">{{ copy.copy }}</ElButton>
       </div>
       <p v-if="copyStatus" class="developer-copy-note" role="status">{{ copy[copyStatus] }}</p>
       <div class="developer-actions">
-        <ElButton class="flow-button" type="primary" @click="dismiss">{{ copy.secret.acknowledge }}</ElButton>
+        <ElButton class="flow-button" type="primary" @click="dismiss">
+          {{ (state.labels ?? copy.secret).acknowledge }}
+        </ElButton>
       </div>
     </template>
   </dialog>

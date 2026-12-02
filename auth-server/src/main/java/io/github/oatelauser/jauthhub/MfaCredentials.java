@@ -58,8 +58,8 @@ class MfaCredentials {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public List<String> enroll(String accountId, String enrollmentKey, String totp) {
-        if (!lockEnabledAccount(accountId) || enrolled(accountId)) {
+    public List<String> enroll(String accountId, long securityVersion, String enrollmentKey, String totp) {
+        if (!lockCurrentAccount(accountId, securityVersion) || enrolled(accountId)) {
             return List.of();
         }
         Instant now = clock.instant();
@@ -82,8 +82,8 @@ class MfaCredentials {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public boolean verify(String accountId, String code, boolean recovery) {
-        if (!lockEnabledAccount(accountId)) {
+    public boolean verify(String accountId, long securityVersion, String code, boolean recovery) {
+        if (!lockCurrentAccount(accountId, securityVersion)) {
             return false;
         }
         Instant now = clock.instant();
@@ -142,11 +142,12 @@ class MfaCredentials {
         return List.copyOf(codes);
     }
 
-    private boolean lockEnabledAccount(String accountId) {
-        // Serializes enrollment, verification and the per-account attempt counter across every node.
-        return jdbc.queryForList(
-                        "select enabled from jauth_local_account where id = ? for update", Boolean.class, accountId)
-                .contains(Boolean.TRUE);
+    private boolean lockCurrentAccount(String accountId, long securityVersion) {
+        // The account lock makes an in-flight enrollment or challenge respect an administrator's reset.
+        return jdbc.queryForList("""
+                        select security_version from jauth_local_account
+                        where id = ? and enabled = true for update
+                        """, Long.class, accountId).contains(securityVersion);
     }
 
     private void countAttempt(String accountId, Instant now) {

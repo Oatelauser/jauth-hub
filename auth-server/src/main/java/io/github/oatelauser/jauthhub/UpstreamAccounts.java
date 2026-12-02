@@ -32,22 +32,26 @@ class UpstreamAccounts {
         this.emailTrust = emailTrust;
     }
 
-    Optional<String> findLocalAccountId(UpstreamIdentity identity) {
+    Optional<BrowserAccountSessions.Account> findLocalAccount(UpstreamIdentity identity) {
         return jdbc
                 .query(
                         """
-                        select a.id, a.enabled
+                        select a.id, a.username, a.enabled, a.is_admin, a.security_version
                         from jauth_upstream_identity i
                         join jauth_local_account a on a.id = i.local_account_id
                         where i.provider_id = ? and i.issuer = ? and i.subject = ?
                         """,
-                        (row, index) -> new AccountState(row.getString("id"), row.getBoolean("enabled")),
+                        (row, index) -> new AccountState(
+                                new BrowserAccountSessions.Account(
+                                        row.getString("id"), row.getString("username"),
+                                        row.getBoolean("is_admin"), row.getLong("security_version")),
+                                row.getBoolean("enabled")),
                         identity.providerId(),
                         identity.issuer(),
                         identity.subject())
                 .stream()
                 .findFirst()
-                .map(AccountState::enabledId);
+                .map(AccountState::enabledAccount);
     }
 
     boolean canConfirmWithPassword(String localAccountId) {
@@ -88,8 +92,8 @@ class UpstreamAccounts {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void bind(String localAccountId, UpstreamIdentity identity, long providerVersion) {
-        if (!activeAccountLocked(localAccountId)) {
+    public void bind(String localAccountId, UpstreamIdentity identity, long providerVersion, long accountVersion) {
+        if (!activeAccountLocked(localAccountId, accountVersion)) {
             throw new AccountException(Reason.ACCOUNT_DISABLED);
         }
         requireProviderLocked(identity, providerVersion);
@@ -103,7 +107,7 @@ class UpstreamAccounts {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public String create(UpstreamIdentity identity, String username, long providerVersion) {
+    public BrowserAccountSessions.Account create(UpstreamIdentity identity, String username, long providerVersion) {
         requireProviderLocked(identity, providerVersion);
         enforceSignupPolicy(identity);
         if (!AccountFields.validUsername(username)) {
@@ -120,7 +124,7 @@ class UpstreamAccounts {
             throw new AccountException(Reason.CONFLICT);
         }
         insertIdentity(id, identity);
-        return id;
+        return new BrowserAccountSessions.Account(id, username, false, 0);
     }
 
     private void requireProviderLocked(UpstreamIdentity identity, long version) {
@@ -144,12 +148,11 @@ class UpstreamAccounts {
                         """, String.class, localAccountId).stream().findFirst();
     }
 
-    private boolean activeAccountLocked(String localAccountId) {
-        return jdbc.queryForList(
-                        "select enabled from jauth_local_account where id = ? for update",
-                        Boolean.class,
-                        localAccountId)
-                .contains(Boolean.TRUE);
+    private boolean activeAccountLocked(String localAccountId, long accountVersion) {
+        return jdbc.queryForList("""
+                        select security_version from jauth_local_account
+                        where id = ? and enabled = true for update
+                        """, Long.class, localAccountId).contains(accountVersion);
     }
 
     private boolean existingBindingForAccount(String localAccountId, UpstreamIdentity identity) {
@@ -231,12 +234,12 @@ class UpstreamAccounts {
         }
     }
 
-    private record AccountState(String id, boolean enabled) {
-        String enabledId() {
+    private record AccountState(BrowserAccountSessions.Account account, boolean enabled) {
+        BrowserAccountSessions.Account enabledAccount() {
             if (!enabled) {
                 throw new AccountException(Reason.ACCOUNT_DISABLED);
             }
-            return id;
+            return account;
         }
     }
 }
