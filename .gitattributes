@@ -1,2 +1,5 @@
 mvnw text eol=lf
 mvnw.cmd text eol=crlf
+scripts/package-jvm.sh text eol=lf
+scripts/smoke-jvm-package.sh text eol=lf
+deploy/jvm/Dockerfile text eol=lf

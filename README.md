@@ -45,6 +45,8 @@ curl -fsS http://localhost:5173/oauth2/jwks
 
 ## 部署起点
 
+生产安装可选 Java 25 可执行 JAR 或 JVM 容器，前端静态文件单独部署。[离线产物、镜像与 Nginx 部署](docs/JVM_DEPLOYMENT.md)
+
 | 变量 | 用途 |
 | --- | --- |
 | `JAUTH_ISSUER` | 完整的认证中心对外地址。默认 `http://localhost:5173`。部署时配置真实的 HTTPS 来源，和反向代理暴露的地址保持一致。 |
