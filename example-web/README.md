@@ -53,5 +53,6 @@ java -jar example-web/target/example-web-0.1.0-SNAPSHOT.jar
 2. 用 `demo` 和刚设置的密码登录。授权页会展示业务应用和请求的权限。
 3. 保留 `example.read` 并确认。业务后端兑换授权码，校验 ID Token 并请求受保护 API。
 4. 拒绝授权时回到业务端错误页。取消可选的 `example.read` 后仍能确认身份，业务端会提示当前授权缺少读取权限。
+5. 撤销应用授权后，已登录的示例网站会提示重新授权。认证中心暂时无法校验时，资料接口返回 HTTP 503，页面提供手动重试。续期响应丢失或结果不明确时，示例结束自己的会话，用户可手动发起新的授权。
 
 生产认证中心使用 HTTPS issuer 和挂载的签名密钥。此示例绑定本机回环地址，使用独立于认证中心的 Cookie。后续生产应用应为自己的站点配置 TLS、会话及密钥。[实施契约](../docs/planning/technical-implementation-contract.md)

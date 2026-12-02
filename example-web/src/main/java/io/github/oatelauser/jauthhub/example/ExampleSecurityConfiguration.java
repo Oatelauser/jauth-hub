@@ -1,5 +1,6 @@
 package io.github.oatelauser.jauthhub.example;
 
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.ServletListenerRegistrationBean;
@@ -9,6 +10,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.support.BasicAuthenticationInterceptor;
 import org.springframework.http.converter.FormHttpMessageConverter;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -23,10 +26,14 @@ import org.springframework.security.oauth2.client.web.HttpSessionOAuth2Authorize
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
+import org.springframework.security.oauth2.server.resource.introspection.OAuth2IntrospectionException;
 import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
 import org.springframework.security.oauth2.server.resource.introspection.SpringOpaqueTokenIntrospector;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.AuthenticationEntryPointFailureHandler;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -46,7 +53,25 @@ class ExampleSecurityConfiguration {
         http.sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         http.requestCache(AbstractHttpConfigurer::disable);
         http.authorizeHttpRequests(requests -> requests.anyRequest().hasAuthority(RESOURCE_AUTHORITY));
-        http.oauth2ResourceServer(resource -> resource.opaqueToken(opaque -> opaque.introspector(introspector)));
+        http.oauth2ResourceServer(resource -> resource.opaqueToken(opaque -> opaque.introspector(introspector))
+                .withObjectPostProcessor(new ObjectPostProcessor<BearerTokenAuthenticationFilter>() {
+                    @Override
+                    public <O extends BearerTokenAuthenticationFilter> O postProcess(O filter) {
+                        var bearer =
+                                new AuthenticationEntryPointFailureHandler(new BearerTokenAuthenticationEntryPoint());
+                        filter.setAuthenticationFailureHandler((request, response, failure) -> {
+                            // A failed introspection is an issuer dependency outage, so a bearer challenge would
+                            // mislead.
+                            if (failure instanceof AuthenticationServiceException
+                                    && failure.getCause() instanceof OAuth2IntrospectionException) {
+                                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                                return;
+                            }
+                            bearer.onAuthenticationFailure(request, response, failure);
+                        });
+                        return filter;
+                    }
+                }));
         return http.build();
     }
 

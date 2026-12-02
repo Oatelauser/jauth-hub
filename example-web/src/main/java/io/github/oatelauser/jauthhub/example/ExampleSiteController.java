@@ -13,6 +13,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -20,6 +21,8 @@ import org.springframework.web.client.RestClientException;
 final class ExampleSiteController {
 
     private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
+    private static final String REAUTHORIZE = "reauthorize";
+    private static final String RENEWAL_UNCONFIRMED = "renewal-unconfirmed";
 
     private final ExampleAuthorizedClients clients;
     private final RestClient resources;
@@ -33,11 +36,17 @@ final class ExampleSiteController {
     }
 
     @GetMapping("/")
-    String index(OAuth2AuthenticationToken authentication, @RequestParam(required = false) String error, Model model) {
-        model.addAttribute("loginFailed", error != null);
+    String index(
+            OAuth2AuthenticationToken authentication,
+            @RequestParam(required = false) String error,
+            @RequestParam(required = false) String status,
+            Model model) {
         if (authentication != null) {
             return "redirect:/dashboard";
         }
+        model.addAttribute("loginFailed", error != null);
+        model.addAttribute("reauthorize", REAUTHORIZE.equals(status));
+        model.addAttribute("renewalUnconfirmed", RENEWAL_UNCONFIRMED.equals(status));
         return "home";
     }
 
@@ -48,16 +57,23 @@ final class ExampleSiteController {
             HttpServletRequest request,
             HttpServletResponse response,
             Model model) {
-        OAuth2AuthorizedClient client = clients.access(authentication, request, response);
-        if (client == null) {
-            return "redirect:/";
+        var access = clients.access(authentication, request, response);
+        if (access.client() == null) {
+            String status = access.status() == ExampleAuthorizedClients.Status.RENEWAL_UNCONFIRMED
+                    ? RENEWAL_UNCONFIRMED
+                    : REAUTHORIZE;
+            return "redirect:/?status=" + status;
         }
-        model.addAttribute("apiReady", canReadProfile(client, user.getSubject()));
-        model.addAttribute("subject", user.getSubject());
+        String subject = user.getSubject();
+        ProfileStatus status = readProfile(access.client(), subject);
+        model.addAttribute("profileStatus", status.name());
+        if (status == ProfileStatus.READY) {
+            model.addAttribute("subject", subject);
+        }
         return "dashboard";
     }
 
-    private boolean canReadProfile(OAuth2AuthorizedClient client, String subject) {
+    private ProfileStatus readProfile(OAuth2AuthorizedClient client, String subject) {
         try {
             var profile = resources
                     .get()
@@ -66,10 +82,15 @@ final class ExampleSiteController {
                             headers.setBearerAuth(client.getAccessToken().getTokenValue()))
                     .retrieve()
                     .body(ExampleResourceController.Profile.class);
-            return profile != null && subject.equals(profile.subject());
+            return profile != null && subject.equals(profile.subject())
+                    ? ProfileStatus.READY
+                    : ProfileStatus.UNAVAILABLE;
+        } catch (HttpClientErrorException.Unauthorized invalidGrant) {
+            return ProfileStatus.REAUTHORIZE;
+        } catch (HttpClientErrorException.Forbidden insufficientScope) {
+            return ProfileStatus.MISSING_SCOPE;
         } catch (RestClientException unavailable) {
-            // A failed downstream call never turns into a successful demo response.
-            return false;
+            return ProfileStatus.UNAVAILABLE;
         }
     }
 
@@ -88,5 +109,16 @@ final class ExampleSiteController {
             throw new IllegalArgumentException("example.api-origin must be an HTTPS origin or a loopback HTTP origin");
         }
         return origin;
+    }
+
+    private enum ProfileStatus {
+        /** The resource confirmed the signed-in subject. */
+        READY,
+        /** The original grant must be renewed through user interaction. */
+        REAUTHORIZE,
+        /** The application was not granted the profile scope. */
+        MISSING_SCOPE,
+        /** The resource could not make or deliver an authorization decision. */
+        UNAVAILABLE
     }
 }

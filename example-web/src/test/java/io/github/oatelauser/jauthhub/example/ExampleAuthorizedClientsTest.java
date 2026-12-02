@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -110,12 +112,54 @@ class ExampleAuthorizedClientsTest {
         var request = request();
         var response = new MockHttpServletResponse();
         assertThat(controller.dashboard(authentication, null, request, response, model))
-                .isEqualTo("redirect:/");
+                .isEqualTo("redirect:/?status=renewal-unconfirmed");
         assertThat(model).isEmpty();
         assertThat(response.getContentAsString()).isEmpty();
         assertThat(response.getHeaderNames()).isEmpty();
         assertThat(session.isInvalid()).isTrue();
-        assertThat(clients.access(authentication, request, response)).isNull();
+        assertThat(clients.access(authentication, request, response).status())
+                .isEqualTo(ExampleAuthorizedClients.Status.REAUTHORIZE);
+        assertThat(exchanges.get()).isEqualTo(1);
+    }
+
+    @Test
+    void rejectedRefreshRequiresExplicitReauthorization() throws Exception {
+        start(exchange -> {
+            byte[] error = "{\"error\":\"invalid_grant\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(400, error.length);
+            exchange.getResponseBody().write(error);
+        });
+        seedExpiredClient();
+        var controller = new ExampleSiteController(clients, URI.create("http://localhost"));
+        var request = request();
+        var response = new MockHttpServletResponse();
+        var model = new ExtendedModelMap();
+        assertThat(controller.dashboard(authentication, null, request, response, model))
+                .isEqualTo("redirect:/?status=reauthorize");
+        assertThat(model).isEmpty();
+        assertThat(session.isInvalid()).isTrue();
+        assertThat(exchanges.get()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"401,REAUTHORIZE", "403,MISSING_SCOPE", "503,UNAVAILABLE"})
+    void protectedProfileFailureIsDistinctAndNeverExposesAccount(int status, String result) throws Exception {
+        start(exchange -> reply(exchange, nextRefresh));
+        seedExpiredClient();
+        server.createContext(ExampleResourceController.PROFILE_PATH, exchange -> {
+            try (exchange) {
+                exchange.sendResponseHeaders(status, -1);
+            }
+        });
+        var controller = new ExampleSiteController(
+                clients, URI.create("http://127.0.0.1:" + server.getAddress().getPort()));
+        var model = new ExtendedModelMap();
+        var response = new MockHttpServletResponse();
+        assertThat(controller.dashboard(authentication, oidcUser(), request(), response, model))
+                .isEqualTo("dashboard");
+        assertThat(model).containsOnlyKeys("profileStatus").containsEntry("profileStatus", result);
+        assertThat(session.isInvalid()).isFalse();
         assertThat(exchanges.get()).isEqualTo(1);
     }
 
@@ -123,8 +167,9 @@ class ExampleAuthorizedClientsTest {
     void refreshResponseWithoutRotatedTokenClearsSession() throws Exception {
         start((exchange) -> reply(exchange, null));
         seedExpiredClient();
-        assertThat(clients.access(authentication, request(), new MockHttpServletResponse()))
-                .isNull();
+        assertThat(clients.access(authentication, request(), new MockHttpServletResponse())
+                        .status())
+                .isEqualTo(ExampleAuthorizedClients.Status.RENEWAL_UNCONFIRMED);
         assertThat(session.isInvalid()).isTrue();
         assertThat(exchanges.get()).isEqualTo(1);
     }
@@ -137,8 +182,9 @@ class ExampleAuthorizedClientsTest {
         });
         seedExpiredClient();
         var request = request();
-        assertThat(clients.access(authentication, request, new MockHttpServletResponse()))
-                .isNull();
+        assertThat(clients.access(authentication, request, new MockHttpServletResponse())
+                        .status())
+                .isEqualTo(ExampleAuthorizedClients.Status.REAUTHORIZE);
         assertThat(session.isInvalid()).isTrue();
         assertThat(request.getSession(false)).isNull();
         assertThat(exchanges.get()).isEqualTo(1);
@@ -147,7 +193,8 @@ class ExampleAuthorizedClientsTest {
     private OAuth2AuthorizedClient accessWhenReady(CyclicBarrier ready) throws Exception {
         var request = request();
         ready.await(WAIT_SECONDS, TimeUnit.SECONDS);
-        return clients.access(authentication, request, new MockHttpServletResponse());
+        return clients.access(authentication, request, new MockHttpServletResponse())
+                .client();
     }
 
     private void seedExpiredClient() {
@@ -192,18 +239,21 @@ class ExampleAuthorizedClientsTest {
         });
         var origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         var controller = new ExampleSiteController(clients, origin);
-        Instant now = Instant.now();
-        var idToken = new OidcIdToken(
-                UUID.randomUUID().toString(), now, now.plusSeconds(EXPIRED_SECONDS), Map.of(SUBJECT_CLAIM, SUBJECT));
         var model = new ExtendedModelMap();
         var response = new MockHttpServletResponse();
-        assertThat(controller.dashboard(
-                        authentication, new DefaultOidcUser(Set.of(), idToken), request(), response, model))
+        assertThat(controller.dashboard(authentication, oidcUser(), request(), response, model))
                 .isEqualTo("dashboard");
         assertThat(bearer.get()).isEqualTo("Bearer " + successor);
-        assertThat(model).containsOnlyKeys("apiReady", "subject").containsEntry("apiReady", true);
+        assertThat(model).containsOnlyKeys("profileStatus", "subject").containsEntry("profileStatus", "READY");
         assertThat(response.getHeaderNames()).doesNotContain("Authorization");
         assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    private static DefaultOidcUser oidcUser() {
+        Instant now = Instant.now();
+        var token = new OidcIdToken(
+                UUID.randomUUID().toString(), now, now.plusSeconds(EXPIRED_SECONDS), Map.of(SUBJECT_CLAIM, SUBJECT));
+        return new DefaultOidcUser(Set.of(), token);
     }
 
     private void start(com.sun.net.httpserver.HttpHandler result) throws IOException {

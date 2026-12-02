@@ -10,8 +10,11 @@
   <main>
     <h1>业务系统接入示例</h1>
     <p>通过 JAuth Hub 登录，授权后即可读取示例业务资料。</p>
-    <p class="notice" role="status" th:if="${loginFailed}">登录未完成。你可以重新发起登录。</p>
-    <a class="button" th:href="@{/oauth2/authorization/jauth}">使用 JAuth Hub 登录</a>
+    <p class="notice" role="status" th:if="${loginFailed and not reauthorize and not renewalUnconfirmed}">登录未完成。你可以重新发起登录。</p>
+    <p class="notice" role="status" th:if="${reauthorize}">应用授权已失效。请重新授权后继续。</p>
+    <p class="notice" role="status" th:if="${renewalUnconfirmed}">上次续期结果未能确认，请重新授权。若认证中心暂不可用，请稍后再试。</p>
+    <a class="button" th:href="@{/oauth2/authorization/jauth}"
+       th:text="${reauthorize or renewalUnconfirmed ? '重新授权' : '使用 JAuth Hub 登录'}">使用 JAuth Hub 登录</a>
   </main>
 </body>
 </html>

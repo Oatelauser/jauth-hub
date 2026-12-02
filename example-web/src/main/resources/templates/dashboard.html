@@ -9,12 +9,20 @@
 <body>
   <main>
     <h1>我的业务资料</h1>
-    <p role="status" th:if="${apiReady}">已通过受保护 API 读取当前账号。</p>
-    <p class="notice" role="status" th:unless="${apiReady}">业务资料暂不可用。你可以刷新页面，或退出后重新授权。</p>
-    <dl th:if="${apiReady}">
+    <p role="status" th:if="${profileStatus == 'READY'}">已通过受保护 API 读取当前账号。</p>
+    <p class="notice" role="status" th:if="${profileStatus == 'REAUTHORIZE'}">应用授权已失效。请重新授权后继续。</p>
+    <p class="notice" role="status" th:if="${profileStatus == 'MISSING_SCOPE'}">应用没有读取业务资料的权限。重新授权时可选择此权限。</p>
+    <p class="notice" role="status" th:if="${profileStatus == 'UNAVAILABLE'}">暂时无法校验资料访问权限。请稍后重试。</p>
+    <dl th:if="${profileStatus == 'READY'}">
       <dt>账号标识</dt>
       <dd th:text="${subject}"></dd>
     </dl>
+    <p th:if="${profileStatus == 'REAUTHORIZE' or profileStatus == 'MISSING_SCOPE'}">
+      <a class="button" th:href="@{/oauth2/authorization/jauth}">重新授权</a>
+    </p>
+    <p th:if="${profileStatus == 'UNAVAILABLE'}">
+      <a class="button" th:href="@{/dashboard}">重试读取资料</a>
+    </p>
     <form method="post" th:action="@{/logout}">
       <button class="button" type="submit">退出示例网站</button>
     </form>
