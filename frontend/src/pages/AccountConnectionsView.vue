@@ -10,6 +10,7 @@ import {
   type ProviderId,
 } from '../api/authorization'
 import { formatProviderName, messages } from '../locales/messages'
+import MfaSettingsPanel from './MfaSettingsPanel.vue'
 
 const copy = messages.auth.connections
 const query = new URLSearchParams(window.location.search)
@@ -23,7 +24,7 @@ const loading = ref(false)
 const issue = ref<'unauthorized' | 'unreachable'>()
 const selected = ref<ProviderId>()
 const password = ref<HTMLInputElement>()
-const submitting = ref(false)
+const submitting = ref<'bind' | 'logout'>()
 const chosenProvider = computed(() => account.value?.providers.find(provider => provider.id === selected.value))
 const newlyLinked = computed(() => account.value?.providers.find(provider =>
   isProviderId(bound) && provider.id === bound && provider.bound,
@@ -63,7 +64,15 @@ function submit(event: SubmitEvent) {
     event.preventDefault()
     return
   }
-  submitting.value = true
+  submitting.value = 'bind'
+}
+
+function submitLogout(event: SubmitEvent) {
+  if (!fields.value || submitting.value) {
+    event.preventDefault()
+    return
+  }
+  submitting.value = 'logout'
 }
 
 onMounted(loadConnections)
@@ -105,7 +114,7 @@ onMounted(loadConnections)
             :aria-expanded="selected === provider.id"
             :aria-controls="selected === provider.id ? 'bind-form' : undefined"
             :aria-label="formatProviderName(copy.bindHeading, provider.name)"
-            :disabled="submitting"
+            :disabled="!!submitting"
             @click="chooseProvider(provider.id)"
           >
             {{ copy.startBinding }}
@@ -146,14 +155,20 @@ onMounted(loadConnections)
           required
         >
         <div class="flow-actions">
-          <ElButton class="flow-button secondary-button" :disabled="submitting" @click="cancelBinding">{{ copy.cancel }}</ElButton>
-          <ElButton class="flow-button" type="primary" native-type="submit" :aria-disabled="submitting">
-            {{ submitting ? copy.submitting : copy.confirmBinding }}
+          <ElButton class="flow-button secondary-button" :disabled="!!submitting" @click="cancelBinding">{{ copy.cancel }}</ElButton>
+          <ElButton class="flow-button" type="primary" native-type="submit" :aria-disabled="!!submitting">
+            {{ submitting === 'bind' ? copy.submitting : copy.confirmBinding }}
           </ElButton>
         </div>
       </form>
 
-      <a class="flow-link connections-back" href="/login">{{ copy.back }}</a>
+      <MfaSettingsPanel :csrf="fields" />
+      <form class="connection-session-action" method="post" action="/api/session/logout" @submit="submitLogout">
+        <input type="hidden" :name="fields.parameterName" :value="fields.token">
+        <ElButton class="flow-button secondary-button" native-type="submit" :aria-disabled="!!submitting">
+          {{ submitting === 'logout' ? copy.signingOut : copy.logout }}
+        </ElButton>
+      </form>
     </template>
   </section>
 </template>
@@ -204,7 +219,7 @@ onMounted(loadConnections)
   font-size: 1.125rem;
 }
 
-.connections-back {
+.connection-session-action {
   margin-block-start: var(--space-xs);
 }
 </style>

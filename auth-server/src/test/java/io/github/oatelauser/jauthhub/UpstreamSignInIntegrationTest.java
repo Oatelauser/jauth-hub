@@ -60,6 +60,7 @@ class UpstreamSignInIntegrationTest {
     private static final String SIGNUP = "/api/session/external-signup";
     private static final String CONNECTIONS = "/api/account/upstream";
     private static final String CALLBACK = "/login/oauth2/code/";
+    private static final String DOWNSTREAM_CALLBACK = "http://localhost:8081/login/oauth2/code/jauth";
     private static final ThreadLocal<ClientRegistrationRepository> REGISTRATIONS = new ThreadLocal<>();
 
     @TempDir
@@ -158,7 +159,11 @@ class UpstreamSignInIntegrationTest {
                             + "&scope=openid&scope=example.read");
             var callback = URI.create(location(approval));
             assertThat(callback.getPath()).isEqualTo("/login/oauth2/code/jauth");
-            assertThat(readForm(callback.getRawQuery())).containsKey("code").containsEntry("state", "downstream-state");
+            var returned = readForm(callback.getRawQuery());
+            assertThat(returned).containsKey("code").containsEntry("state", "downstream-state");
+            var token = exchange(browser, returned.get("code"), verifier);
+            assertThat(token.statusCode()).isEqualTo(200);
+            assertThat(JSONObjectUtils.parse(token.body())).containsKeys("access_token", "id_token");
             assertThat(accountCount()).isEqualTo(2);
             assertThat(get(browser, CONNECTIONS).body()).contains("\"canConfirmWithPassword\":false");
             assertThat(get(browser, SIGNUP).statusCode()).isEqualTo(404);
@@ -227,7 +232,7 @@ class UpstreamSignInIntegrationTest {
     private static String downstreamAuthorization(String verifier) throws Exception {
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
         return "/oauth2/authorize?response_type=code&client_id=example-web&redirect_uri="
-                + encode("http://localhost:8081/login/oauth2/code/jauth") + "&scope=" + encode("openid example.read")
+                + encode(DOWNSTREAM_CALLBACK) + "&scope=" + encode("openid example.read")
                 + "&state=downstream-state&code_challenge_method=S256&code_challenge="
                 + Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
     }
@@ -281,6 +286,25 @@ class UpstreamSignInIntegrationTest {
                         .POST(HttpRequest.BodyPublishers.ofString(body))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> exchange(HttpClient browser, String code, String verifier) throws Exception {
+        String basic = Base64.getEncoder().encodeToString(("example-web:" + password).getBytes(StandardCharsets.UTF_8));
+        var fields = Map.of(
+                "grant_type",
+                "authorization_code",
+                "code",
+                code,
+                "code_verifier",
+                verifier,
+                "redirect_uri",
+                DOWNSTREAM_CALLBACK);
+        var exchange = request("/oauth2/token")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Authorization", "Basic " + basic)
+                .POST(HttpRequest.BodyPublishers.ofString(form(fields)))
+                .build();
+        return browser.send(exchange, HttpResponse.BodyHandlers.ofString());
     }
 
     private static String form(Map<String, String> fields) {

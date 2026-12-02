@@ -18,6 +18,11 @@ final class BrowserSessionLifetimeFilter extends OncePerRequestFilter {
 
     static final String AUTH_TIME = "authTime";
     private static final Duration SESSION_LIFETIME = Duration.ofHours(12);
+    private final BrowserAccountSessions accounts;
+
+    BrowserSessionLifetimeFilter(BrowserAccountSessions accounts) {
+        this.accounts = accounts;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -27,7 +32,7 @@ final class BrowserSessionLifetimeFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication()
                         instanceof UsernamePasswordAuthenticationToken token
                 && token.isAuthenticated()
-                && !isLive(token.getDetails(), Instant.now())) {
+                && !accounts.isCurrent(token, Instant.now())) {
             session.invalidate();
             SecurityContextHolder.clearContext();
         }
@@ -40,7 +45,10 @@ final class BrowserSessionLifetimeFilter extends OncePerRequestFilter {
         }
         try {
             Instant authenticatedAt = Instant.parse(timestamp);
-            return !authenticatedAt.isAfter(now) && now.isBefore(authenticatedAt.plus(SESSION_LIFETIME));
+            Object expiry = values.get(BrowserAccountSessions.SESSION_DEADLINE);
+            Instant deadline =
+                    expiry instanceof String time ? Instant.parse(time) : authenticatedAt.plus(SESSION_LIFETIME);
+            return !authenticatedAt.isAfter(now) && now.isBefore(deadline);
         } catch (DateTimeParseException ex) {
             return false;
         }

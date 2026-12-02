@@ -104,7 +104,7 @@ final class UpstreamAccountController {
         }
         try {
             String accountId = accounts.create(pending.identity(), username);
-            flow.completeLocalLogin(request, response, accountId);
+            flow.completeLocalLogin(request, response, accountId, pending.remember());
         } catch (UpstreamAccounts.AccountException failure) {
             switch (failure.reason()) {
                 case INVALID_USERNAME -> redirectSignup(response, SignupError.USERNAME);

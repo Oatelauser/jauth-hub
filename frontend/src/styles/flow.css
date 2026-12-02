@@ -109,3 +109,30 @@
   font-weight: 600;
   text-underline-offset: var(--space-2xs);
 }
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.flow-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2xs);
+  min-height: var(--control-height);
+  padding-block: var(--space-2xs);
+  cursor: pointer;
+}
+
+.flow-check input[type=checkbox] {
+  flex: 0 0 auto;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  min-height: 0;
+  accent-color: var(--color-action);
+}

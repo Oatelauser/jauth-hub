@@ -6,17 +6,10 @@ import jakarta.servlet.http.HttpSession;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -29,15 +22,20 @@ final class UpstreamBrowserFlow {
     private static final Duration LIFETIME = Duration.ofMinutes(10);
     private static final Duration BINDING_PROOF_LIFETIME = Duration.ofMinutes(5);
 
-    private final HttpSessionSecurityContextRepository localSessions = new HttpSessionSecurityContextRepository();
-    private final HttpSessionCsrfTokenRepository csrf = new HttpSessionCsrfTokenRepository();
-    private final ChangeSessionIdAuthenticationStrategy sessionFixation = new ChangeSessionIdAuthenticationStrategy();
     private final UpstreamCatalog catalog;
     private final UpstreamAccounts accounts;
+    private final BrowserAccountSessions browserAccounts;
+    private final MfaBrowserFlow mfa;
 
-    UpstreamBrowserFlow(UpstreamCatalog catalog, UpstreamAccounts accounts) {
+    UpstreamBrowserFlow(
+            UpstreamCatalog catalog,
+            UpstreamAccounts accounts,
+            BrowserAccountSessions browserAccounts,
+            MfaBrowserFlow mfa) {
         this.catalog = catalog;
         this.accounts = accounts;
+        this.browserAccounts = browserAccounts;
+        this.mfa = mfa;
     }
 
     void authorizeBinding(HttpServletRequest request, String providerId, String localId) {
@@ -52,7 +50,7 @@ final class UpstreamBrowserFlow {
             return false;
         }
         var session = request.getSession(true);
-        var currentId = localId(request);
+        var currentId = browserAccounts.currentId(request);
         var binding = takeAttribute(session, BINDING, BindingIntent.class);
         var now = Instant.now();
         if (currentId == null && binding != null) {
@@ -66,7 +64,8 @@ final class UpstreamBrowserFlow {
             expires = binding.expiresAt();
         }
         session.removeAttribute(SIGNUP);
-        session.setAttribute(ATTEMPT, new Attempt(providerId, state, currentId, expires));
+        boolean remember = "true".equals(request.getParameter("remember"));
+        session.setAttribute(ATTEMPT, new Attempt(providerId, state, currentId, expires, remember));
         return true;
     }
 
@@ -114,7 +113,7 @@ final class UpstreamBrowserFlow {
 
     PendingSignup pendingSignup(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session == null || localId(request) != null) {
+        if (session == null || browserAccounts.currentId(request) != null) {
             return null;
         }
         Object candidate = session.getAttribute(SIGNUP);
@@ -134,43 +133,35 @@ final class UpstreamBrowserFlow {
         }
     }
 
-    void completeLocalLogin(HttpServletRequest request, HttpServletResponse response, String accountId) {
+    void completeLocalLogin(
+            HttpServletRequest request, HttpServletResponse response, String accountId, boolean remember) {
         cancelSignup(request);
-        // A successful provider proof is mapped into the same local session and lifetime as a password login.
-        var local = UsernamePasswordAuthenticationToken.authenticated(
-                accountId, null, AuthorityUtils.createAuthorityList("ROLE_USER"));
-        var details = HashMap.<String, String>newHashMap(1);
-        details.put(BrowserSessionLifetimeFilter.AUTH_TIME, Instant.now().toString());
-        local.setDetails(details);
-        sessionFixation.onAuthentication(local, request, response);
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(local);
-        SecurityContextHolder.setContext(context);
-        localSessions.saveContext(context, request, response);
-        csrf.saveToken(null, request, response);
-        BrowserAuthorizationJourney.finishLogin(request, response);
+        mfa.primarySucceeded(request, response, accountId, remember);
     }
 
     private void finishExternalSignIn(
             HttpServletRequest request, HttpServletResponse response, Attempt attempt, UpstreamIdentity identity) {
-        if (localId(request) != null) {
+        if (browserAccounts.currentId(request) != null) {
             redirectFailure(response, attempt);
             return;
         }
         var account = accounts.findLocalAccountId(identity);
         if (account.isPresent()) {
-            completeLocalLogin(request, response, account.get());
+            completeLocalLogin(request, response, account.get(), attempt.remember());
             return;
         }
         request.getSession(true)
-                .setAttribute(SIGNUP, new PendingSignup(UUID.randomUUID().toString(), identity, attempt.expiresAt()));
+                .setAttribute(
+                        SIGNUP,
+                        new PendingSignup(
+                                UUID.randomUUID().toString(), identity, attempt.expiresAt(), attempt.remember()));
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader(HttpHeaders.LOCATION, "/register/external");
     }
 
     private void finishBinding(
             HttpServletRequest request, HttpServletResponse response, Attempt attempt, UpstreamIdentity identity) {
-        if (!attempt.localId().equals(localId(request))) {
+        if (!attempt.localId().equals(browserAccounts.currentId(request))) {
             redirectFailure(response, attempt);
             return;
         }
@@ -181,16 +172,6 @@ final class UpstreamBrowserFlow {
         } else {
             response.setHeader(HttpHeaders.LOCATION, "/account/connections?bound=google");
         }
-    }
-
-    private String localId(HttpServletRequest request) {
-        var authentication = localSessions.loadDeferredContext(request).get().getAuthentication();
-        if (authentication instanceof UsernamePasswordAuthenticationToken local
-                && local.isAuthenticated()
-                && BrowserSessionLifetimeFilter.isLive(local.getDetails(), Instant.now())) {
-            return local.getName();
-        }
-        return null;
     }
 
     private static boolean matchesBinding(BindingIntent binding, String providerId, String localId, Instant now) {
@@ -246,11 +227,13 @@ final class UpstreamBrowserFlow {
         private static final long serialVersionUID = 1L;
     }
 
-    private record Attempt(String providerId, String state, String localId, Instant expiresAt) implements Serializable {
+    private record Attempt(String providerId, String state, String localId, Instant expiresAt, boolean remember)
+            implements Serializable {
         private static final long serialVersionUID = 1L;
     }
 
-    record PendingSignup(String confirmationId, UpstreamIdentity identity, Instant expiresAt) implements Serializable {
+    record PendingSignup(String confirmationId, UpstreamIdentity identity, Instant expiresAt, boolean remember)
+            implements Serializable {
         private static final long serialVersionUID = 1L;
     }
 }

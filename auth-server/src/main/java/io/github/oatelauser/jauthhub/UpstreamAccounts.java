@@ -1,12 +1,9 @@
 package io.github.oatelauser.jauthhub;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,14 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 class UpstreamAccounts {
 
     private static final int MAX_BCRYPT_BYTES = 72;
-    private static final int MAX_EMAIL_LENGTH = 254;
     private static final String GOOGLE_PROVIDER_ID = "google";
     private static final String GOOGLE_ISSUER = "https://accounts.google.com";
-    private static final String DOMAIN_HYPHEN = "-";
-    private static final Pattern USERNAME = Pattern.compile("[a-zA-Z0-9_.-]{1,96}");
-    private static final Pattern EMAIL_LOCAL_PART = Pattern.compile("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}");
-    private static final Pattern EMAIL_DOMAIN_SEPARATOR = Pattern.compile("\\.");
-    private static final Pattern EMAIL_DOMAIN_LABEL = Pattern.compile("[A-Za-z0-9-]{1,63}");
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
     private final boolean externalSignupEnabled;
@@ -96,30 +87,7 @@ class UpstreamAccounts {
                 || !GOOGLE_ISSUER.equals(identity.issuer())) {
             return Optional.empty();
         }
-        String email = identity.verifiedEmail();
-        if (!validEmail(email)) {
-            return Optional.empty();
-        }
-        return Optional.of(email.toLowerCase(Locale.ROOT));
-    }
-
-    private static boolean validEmail(String email) {
-        if (email == null || email.length() > MAX_EMAIL_LENGTH) {
-            return false;
-        }
-        int separator = email.indexOf('@');
-        if (separator < 1
-                || !EMAIL_LOCAL_PART.matcher(email.substring(0, separator)).matches()) {
-            return false;
-        }
-        String[] labels = EMAIL_DOMAIN_SEPARATOR.split(email.substring(separator + 1), -1);
-        return labels.length > 1 && Arrays.stream(labels).allMatch(UpstreamAccounts::validDomainLabel);
-    }
-
-    private static boolean validDomainLabel(String label) {
-        return EMAIL_DOMAIN_LABEL.matcher(label).matches()
-                && !label.startsWith(DOMAIN_HYPHEN)
-                && !label.endsWith(DOMAIN_HYPHEN);
+        return Optional.ofNullable(AccountFields.verifiedEmail(identity.verifiedEmail()));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -139,7 +107,7 @@ class UpstreamAccounts {
     @Transactional(rollbackFor = Exception.class)
     public String create(UpstreamIdentity identity, String username) {
         enforceSignupPolicy(identity);
-        if (username == null || !USERNAME.matcher(username).matches()) {
+        if (!AccountFields.validUsername(username)) {
             throw new AccountException(Reason.INVALID_USERNAME);
         }
         String id = UUID.randomUUID().toString();

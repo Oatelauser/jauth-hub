@@ -50,12 +50,7 @@ class UpstreamProviderConfiguration {
             @Value("${JAUTH_EXTERNAL_SIGNUP_ENABLED:false}") boolean signupEnabled,
             @Value("${JAUTH_ACCOUNT_MAIL_POLICY:verified-email}") String mailPolicy,
             @Value("${JAUTH_TRUST_GOOGLE_VERIFIED_EMAIL:false}") boolean trustGoogleEmail) {
-        boolean requiresVerifiedEmail = switch (mailPolicy) {
-            case "verified-email" -> true;
-            case "no-mail" -> false;
-            default ->
-                throw new IllegalArgumentException("JAUTH_ACCOUNT_MAIL_POLICY must be verified-email or no-mail");
-        };
+        boolean requiresVerifiedEmail = AccountFields.requiresVerifiedEmail(mailPolicy);
         return new UpstreamAccounts(jdbc, encoder, signupEnabled, requiresVerifiedEmail, trustGoogleEmail);
     }
 

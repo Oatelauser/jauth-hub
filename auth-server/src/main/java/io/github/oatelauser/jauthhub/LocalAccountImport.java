@@ -19,7 +19,6 @@ import org.springframework.util.StringUtils;
 @Component
 class LocalAccountImport implements ApplicationRunner {
 
-    private static final Pattern USERNAME = Pattern.compile("[a-zA-Z0-9_.-]{1,96}");
     private static final Pattern PASSWORD_HASH = Pattern.compile("\\$2[aby]\\$1[0-6]\\$[./A-Za-z0-9]{53}");
     private static final int MAX_FILE_BYTES = 4096;
 
@@ -40,8 +39,7 @@ class LocalAccountImport implements ApplicationRunner {
         Properties data = readFile(Path.of(accountFile));
         String username = data.getProperty("username", "");
         String hash = data.getProperty("passwordHash", "");
-        if (!USERNAME.matcher(username).matches()
-                || !PASSWORD_HASH.matcher(hash).matches()) {
+        if (!AccountFields.validUsername(username) || !validPasswordHash(hash)) {
             throw new IllegalStateException("Local account import requires a username and a BCrypt password hash");
         }
         try {
@@ -60,7 +58,11 @@ class LocalAccountImport implements ApplicationRunner {
         }
     }
 
-    private static Properties readFile(Path file) throws IOException {
+    static boolean validPasswordHash(String hash) {
+        return PASSWORD_HASH.matcher(hash).matches();
+    }
+
+    static Properties readFile(Path file) throws IOException {
         if (!Files.isRegularFile(file) || Files.size(file) > MAX_FILE_BYTES) {
             throw new IllegalStateException("Local account import requires a regular file of at most 4096 bytes");
         }

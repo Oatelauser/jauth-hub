@@ -1,3 +1,6 @@
+import { mfaMessages } from './mfa'
+import { registrationMessages } from './registration'
+
 const zh = {
   auth: {
     login: {
@@ -21,6 +24,7 @@ const zh = {
       upstreamExpired: '这次第三方登录已过期。请重新选择登录方式。',
       upstreamDisabled: '此登录方式当前不可用。请选择其他方式。',
       connections: '管理登录方式',
+      remember: '保持登录',
     },
     externalSignup: {
       title: '创建 JAuth Hub 账号',
@@ -45,7 +49,8 @@ const zh = {
     },
     connections: {
       title: '登录方式',
-      back: '返回登录页',
+      logout: '退出登录',
+      signingOut: '正在退出…',
       description: '查看已绑定的第三方身份，或将其他登录方式绑定到当前账号。',
       loading: '正在读取登录方式…',
       empty: '当前没有可用的第三方登录方式。',
@@ -70,6 +75,8 @@ const zh = {
         unreachable: '暂时无法读取登录方式，请稍后重试。',
       },
     },
+    mfa: mfaMessages['zh-CN'],
+    registration: registrationMessages['zh-CN'],
     retry: '重试',
     returnToLogin: '返回登录',
     consent: {
@@ -118,6 +125,7 @@ const en: typeof zh = {
       upstreamExpired: 'This third-party sign-in expired. Choose a sign-in method to try again.',
       upstreamDisabled: 'This sign-in method is unavailable. Choose another method.',
       connections: 'Manage sign-in methods',
+      remember: 'Keep me signed in',
     },
     externalSignup: {
       title: 'Create a JAuth Hub account',
@@ -142,7 +150,8 @@ const en: typeof zh = {
     },
     connections: {
       title: 'Sign-in methods',
-      back: 'Back to sign-in',
+      logout: 'Sign out',
+      signingOut: 'Signing out…',
       description: 'Review linked identities or add another sign-in method to this account.',
       loading: 'Loading sign-in methods…',
       empty: 'There are no third-party sign-in methods available.',
@@ -167,6 +176,8 @@ const en: typeof zh = {
         unreachable: 'Could not load your sign-in methods. Try again in a moment.',
       },
     },
+    mfa: mfaMessages['en-US'],
+    registration: registrationMessages['en-US'],
     retry: 'Try again',
     returnToLogin: 'Back to sign-in',
     consent: {

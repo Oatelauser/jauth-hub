@@ -4,10 +4,12 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +28,7 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
@@ -46,7 +49,8 @@ class AuthSecurityConfiguration {
             OAuth2AuthorizationService authorizations,
             RegisteredClientRepository clients,
             JdbcTemplate jdbc,
-            PlatformTransactionManager transactionManager)
+            PlatformTransactionManager transactionManager,
+            BrowserAccountSessions browserAccounts)
             throws Exception {
         http.oauth2AuthorizationServer(server -> {
             server.oidc(Customizer.withDefaults());
@@ -72,13 +76,14 @@ class AuthSecurityConfiguration {
             }
         }));
         http.addFilterAfter(new BrowserAuthorizationFilter(properties), CsrfFilter.class);
-        http.addFilterAfter(new BrowserSessionLifetimeFilter(), SecurityContextHolderFilter.class);
+        http.addFilterAfter(new BrowserSessionLifetimeFilter(browserAccounts), SecurityContextHolderFilter.class);
         return http.build();
     }
 
     @Bean
     @Order(3)
-    SecurityFilterChain applicationSecurity(HttpSecurity http) throws Exception {
+    SecurityFilterChain applicationSecurity(
+            HttpSecurity http, BrowserAccountSessions browserAccounts, MfaBrowserFlow mfa) throws Exception {
         http.authorizeHttpRequests(requests -> requests.dispatcherTypeMatchers(DispatcherType.ERROR)
                 .permitAll()
                 .requestMatchers(
@@ -87,26 +92,36 @@ class AuthSecurityConfiguration {
                         "/actuator/health/readiness",
                         "/api/session/csrf",
                         "/api/session/providers",
+                        "/api/session/mfa",
+                        "/api/session/registration",
                         "/api/session/external-signup")
                 .permitAll()
                 .requestMatchers(
                         HttpMethod.POST,
                         "/api/session/login",
+                        "/api/session/registration",
+                        "/api/session/registration/verify",
+                        "/api/session/mfa/verify",
+                        "/api/session/mfa/setup",
+                        "/api/session/mfa/enroll",
+                        "/api/session/mfa/complete",
+                        "/api/session/mfa/cancel",
                         "/api/session/external-signup",
                         "/api/session/external-signup/cancel")
                 .permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/authorization/consent", "/api/account/upstream")
+                .requestMatchers(
+                        HttpMethod.GET, "/api/authorization/consent", "/api/account/upstream", "/api/account/mfa")
                 .authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/account/upstream/{provider}/bind")
+                .requestMatchers(HttpMethod.POST, "/api/account/upstream/{provider}/bind", "/api/account/mfa/start")
                 .authenticated()
                 .anyRequest()
                 .denyAll());
         http.requestCache(AbstractHttpConfigurer::disable);
-        http.addFilterAfter(new BrowserSessionLifetimeFilter(), SecurityContextHolderFilter.class);
+        http.addFilterAfter(new BrowserSessionLifetimeFilter(browserAccounts), SecurityContextHolderFilter.class);
         http.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint((request, response, exception) -> {
             var consent =
                     PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/authorization/consent");
-            boolean accountRoute = request.getServletPath().startsWith("/api/account/upstream");
+            boolean accountRoute = request.getServletPath().startsWith("/api/account/");
             HttpStatus status =
                     consent.matches(request) || accountRoute ? HttpStatus.UNAUTHORIZED : HttpStatus.FORBIDDEN;
             new HttpStatusEntryPoint(status).commence(request, response, exception);
@@ -114,10 +129,17 @@ class AuthSecurityConfiguration {
         http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)));
         http.formLogin(form -> form.loginPage(BrowserAuthorizationJourney.LOGIN_PATH)
                 .loginProcessingUrl("/api/session/login")
-                .successHandler((request, response, authentication) ->
-                        BrowserAuthorizationJourney.finishLogin(request, response))
+                // Primary password proof is scoped to MFA until the application explicitly saves a full context.
+                .securityContextRepository(new NullSecurityContextRepository())
+                .successHandler((request, response, authentication) -> mfa.primarySucceeded(
+                        request, response, authentication.getName(), "true".equals(request.getParameter("remember"))))
                 .failureHandler((request, response, exception) ->
                         BrowserAuthorizationJourney.redirect(response, BrowserAuthorizationJourney.Page.ERROR)));
+        http.logout(logout -> logout.logoutUrl("/api/session/logout")
+                .logoutSuccessHandler((request, response, authentication) -> {
+                    response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                    response.setHeader(HttpHeaders.LOCATION, "/login");
+                }));
         return http.build();
     }
 
@@ -163,12 +185,23 @@ class AuthSecurityConfiguration {
 
     @Bean
     CookieSerializer cookieSerializer(AuthServerProperties properties) {
-        DefaultCookieSerializer serializer = new DefaultCookieSerializer();
+        DefaultCookieSerializer serializer = new BrowserCookieSerializer();
         serializer.setCookieName(properties.usesHttps() ? "__Host-jauth-session" : "jauth-session");
         serializer.setCookiePath("/");
         serializer.setUseSecureCookie(properties.usesHttps());
         serializer.setUseHttpOnlyCookie(true);
         serializer.setSameSite("Lax");
         return serializer;
+    }
+
+    private static final class BrowserCookieSerializer extends DefaultCookieSerializer {
+        @Override
+        public void writeCookieValue(CookieValue cookie) {
+            Object duration = cookie.getRequest().getAttribute(BrowserAccountSessions.PERSIST_COOKIE_FOR);
+            if (cookie.getCookieMaxAge() < 0 && duration instanceof Integer seconds) {
+                cookie.setCookieMaxAge(seconds);
+            }
+            super.writeCookieValue(cookie);
+        }
     }
 }

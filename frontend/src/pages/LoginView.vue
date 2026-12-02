@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { ElButton } from 'element-plus/es/components/button/index.mjs'
 import { getCsrfFields, getLoginProviders, type CsrfFields, type LoginProvider } from '../api/authorization'
 import { getServiceReadiness } from '../api/readiness'
+import { getLocalRegistration } from '../api/registration'
 import atrium from '../assets/atrium.webp'
 import { formatProviderName, messages } from '../locales/messages'
 
@@ -18,9 +19,11 @@ const fields = ref<CsrfFields>()
 const serviceIssue = ref(copy.failed)
 const loading = ref(false)
 const submitting = ref(false)
+const remember = ref(false)
 const providers = ref<LoginProvider[]>([])
 const loadingProviders = ref(false)
 const providerListFailed = ref(false)
+const showSignup = ref(false)
 
 async function loadForm() {
   if (loading.value) return
@@ -43,6 +46,11 @@ async function loadProviders() {
   loadingProviders.value = false
 }
 
+async function loadRegistration() {
+  const state = await getLocalRegistration()
+  showSignup.value = state.ok && state.data.enabled
+}
+
 function submitForm(event: SubmitEvent) {
   if (!fields.value || submitting.value) {
     event.preventDefault()
@@ -53,7 +61,10 @@ function submitForm(event: SubmitEvent) {
 
 onMounted(() => {
   void loadForm()
-  if (!expired) void loadProviders()
+  if (!expired) {
+    void loadProviders()
+    void loadRegistration()
+  }
 })
 </script>
 
@@ -82,6 +93,10 @@ onMounted(() => {
         <input id="login-username" name="username" autocomplete="username" autocapitalize="none" maxlength="128" required>
         <label for="login-password">{{ copy.password }}</label>
         <input id="login-password" type="password" name="password" autocomplete="current-password" maxlength="256" required>
+        <label class="flow-check remember-login">
+          <input v-model="remember" type="checkbox" name="remember" value="true">
+          <span>{{ copy.remember }}</span>
+        </label>
         <ElButton class="flow-button login-button" type="primary" native-type="submit" :aria-disabled="submitting">
           {{ submitting ? copy.signingIn : copy.submit }}
         </ElButton>
@@ -100,7 +115,7 @@ onMounted(() => {
         <h2 id="providers-title">{{ copy.providers }}</h2>
         <ul v-if="providers.length" class="provider-list">
           <li v-for="provider in providers" :key="provider.id">
-            <a :href="'/oauth2/authorization/' + provider.id" class="provider-link">
+            <a :href="'/oauth2/authorization/' + provider.id + (remember ? '?remember=true' : '')" class="provider-link">
               {{ formatProviderName(copy.providerSignIn, provider.name) }}
             </a>
           </li>
@@ -112,6 +127,9 @@ onMounted(() => {
           </ElButton>
         </template>
       </section>
+      <a v-if="fields && !fields.authenticated && !expired && showSignup" class="flow-link signup-link" href="/register">
+        {{ messages.auth.registration.link }}
+      </a>
     </div>
   </section>
 </template>
@@ -159,7 +177,7 @@ label {
   font-weight: 600;
 }
 
-input:not([type=hidden]) {
+input:not([type=hidden], [type=checkbox]) {
   width: 100%;
   min-height: var(--control-height);
   padding: var(--space-2xs) var(--space-xs);
@@ -170,13 +188,23 @@ input:not([type=hidden]) {
   font: inherit;
 }
 
-input:not([type=hidden]) + label {
+input:not([type=hidden], [type=checkbox]) + label:not(.remember-login) {
   margin-block-start: var(--space-xs);
+}
+
+.remember-login {
+  align-items: center;
+  justify-self: start;
+  margin-block-start: var(--space-2xs);
 }
 
 .login-button {
   width: 100%;
   margin-block-start: var(--space-md);
+}
+
+.signup-link {
+  margin-block-start: var(--space-sm);
 }
 
 .provider-panel {

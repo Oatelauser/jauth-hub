@@ -48,9 +48,31 @@ export interface ExternalSignup {
   maskedEmail?: string | null
 }
 
+export interface MfaInteraction {
+  stage: 'challenge' | 'required-setup' | 'setup' | 'recovery-codes'
+  interactionId: string
+}
+
+export interface MfaSetup {
+  setupId: string
+  secret: string
+  uri: string
+}
+
+export interface MfaAccount {
+  enrolled: boolean
+  canConfirmWithPassword: boolean
+}
+
+interface MfaEnrollment {
+  recoveryCodes: string[]
+}
+
+type MfaWriteResult<T> = FlowResult<T> | { ok: false; issue: 'bad_code' | 'rate_limited' }
+
 const timeoutMs = 5_000
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
@@ -102,7 +124,31 @@ function isExternalSignup(value: unknown): value is ExternalSignup {
     && (value.maskedEmail === undefined || value.maskedEmail === null || typeof value.maskedEmail === 'string')
 }
 
-async function getFlowJson<T>(path: string, isResponse: (value: unknown) => value is T): Promise<FlowResult<T>> {
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+function isMfaInteraction(value: unknown): value is MfaInteraction {
+  return isRecord(value) && hasText(value.interactionId)
+    && typeof value.stage === 'string'
+    && ['challenge', 'required-setup', 'setup', 'recovery-codes'].includes(value.stage)
+}
+
+function isMfaSetup(value: unknown): value is MfaSetup {
+  return isRecord(value) && hasText(value.setupId) && hasText(value.secret)
+    && hasText(value.uri) && value.uri.startsWith('otpauth://totp/')
+}
+
+function isMfaAccount(value: unknown): value is MfaAccount {
+  return isRecord(value) && typeof value.enrolled === 'boolean' && typeof value.canConfirmWithPassword === 'boolean'
+}
+
+function isMfaEnrollment(value: unknown): value is MfaEnrollment {
+  return isRecord(value) && Array.isArray(value.recoveryCodes)
+    && value.recoveryCodes.length > 0 && value.recoveryCodes.every(hasText)
+}
+
+export async function getFlowJson<T>(path: string, isResponse: (value: unknown) => value is T): Promise<FlowResult<T>> {
   try {
     const response = await fetch(path, {
       cache: 'no-store',
@@ -140,4 +186,53 @@ export function getAccountProviders(): Promise<FlowResult<AccountProviders>> {
 
 export function getExternalSignup(): Promise<FlowResult<ExternalSignup>> {
   return getFlowJson('/api/session/external-signup', isExternalSignup)
+}
+
+export function getMfaInteraction(): Promise<FlowResult<MfaInteraction>> {
+  return getFlowJson('/api/session/mfa', isMfaInteraction)
+}
+
+export function getMfaAccount(): Promise<FlowResult<MfaAccount>> {
+  return getFlowJson('/api/account/mfa', isMfaAccount)
+}
+
+async function postMfaJson<T>(
+  action: 'setup' | 'enroll',
+  csrf: CsrfFields,
+  inputs: Record<string, string>,
+  isResponse: (value: unknown) => value is T,
+): Promise<MfaWriteResult<T>> {
+  try {
+    const response = await fetch('/api/session/mfa/' + action, {
+      method: 'POST',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+      body: new URLSearchParams({ ...inputs, [csrf.parameterName]: csrf.token }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (response.status === 400) return { ok: false, issue: 'bad_code' }
+    if (response.status === 401 || response.status === 403) return { ok: false, issue: 'unauthorized' }
+    if (response.status === 404 || response.status === 409 || response.status === 410) return { ok: false, issue: 'expired' }
+    if (response.status === 429) return { ok: false, issue: 'rate_limited' }
+    if (!response.ok) return { ok: false, issue: 'unreachable' }
+    const value: unknown = await response.json()
+    return isResponse(value) ? { ok: true, data: value } : { ok: false, issue: 'unreachable' }
+  } catch {
+    return { ok: false, issue: 'unreachable' }
+  }
+}
+
+export function startMfaSetup(csrf: CsrfFields, interactionId: string): Promise<MfaWriteResult<MfaSetup>> {
+  return postMfaJson('setup', csrf, { interactionId }, isMfaSetup)
+}
+
+export function enrollMfa(
+  csrf: CsrfFields,
+  interactionId: string,
+  setupId: string,
+  code: string,
+): Promise<MfaWriteResult<MfaEnrollment>> {
+  return postMfaJson('enroll', csrf, { interactionId, setupId, code }, isMfaEnrollment)
 }

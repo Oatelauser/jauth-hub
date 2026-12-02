@@ -3,13 +3,21 @@ import { onBeforeUnmount, onMounted } from 'vue'
 import AccountConnectionsView from './pages/AccountConnectionsView.vue'
 import ConsentView from './pages/ConsentView.vue'
 import ExternalSignupView from './pages/ExternalSignupView.vue'
+import LocalSignupView from './pages/LocalSignupView.vue'
 import LoginView from './pages/LoginView.vue'
+import MfaChallengeView from './pages/MfaChallengeView.vue'
+import MfaSetupView from './pages/MfaSetupView.vue'
+import VerifyRegistrationView from './pages/VerifyRegistrationView.vue'
 import { messages } from './locales/messages'
 
 const pages = [
   { path: '/oauth/consent', title: messages.auth.consent.title, component: ConsentView },
   { path: '/register/external', title: messages.auth.externalSignup.title, component: ExternalSignupView },
+  { path: '/register', title: messages.auth.registration.title, component: LocalSignupView },
+  { path: '/register/verify', title: messages.auth.registration.verifyTitle, component: VerifyRegistrationView },
   { path: '/account/connections', title: messages.auth.connections.title, component: AccountConnectionsView },
+  { path: '/auth/mfa', title: messages.auth.mfa.challengeTitle, component: MfaChallengeView },
+  { path: '/auth/mfa/setup', title: messages.auth.mfa.setupTitle, component: MfaSetupView },
 ]
 const page = pages.find(({ path }) => path === window.location.pathname)
   ?? { title: messages.auth.login.title, component: LoginView }
