@@ -28,6 +28,7 @@ class UpstreamAccountsIntegrationTest {
     private static final String GITHUB_ISSUER = "https://github.com";
     private static final boolean MAIL_REQUIRED = true;
     private static final boolean NO_MAIL = false;
+    private static final long DEPLOYED_PROVIDER = 0L;
     private static final long CONCURRENCY_TIMEOUT_SECONDS = 10L;
 
     @Test
@@ -47,7 +48,7 @@ class UpstreamAccountsIntegrationTest {
 
             assertThat(service.signupStatus(identity)).isEqualTo(UpstreamAccounts.SignupStatus.CLOSED);
             assertThat(service.findLocalAccountId(identity)).isEmpty();
-            assertThatThrownBy(() -> service.create(identity, "automatic"))
+            assertThatThrownBy(() -> service.create(identity, "automatic", DEPLOYED_PROVIDER))
                     .isInstanceOfSatisfying(
                             UpstreamAccounts.AccountException.class,
                             failure -> assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.SIGNUP_CLOSED));
@@ -55,12 +56,12 @@ class UpstreamAccountsIntegrationTest {
             assertThat(service.passwordMatches(accountId, password)).isTrue();
             assertThat(service.passwordMatches(accountId, password + "-wrong")).isFalse();
             assertThat(service.passwordMatches(accountId, "语".repeat(25))).isFalse();
-            service.bind(accountId, identity);
-            service.bind(accountId, identity);
+            service.bind(accountId, identity, DEPLOYED_PROVIDER);
+            service.bind(accountId, identity, DEPLOYED_PROVIDER);
 
             assertThat(service.findLocalAccountId(identity)).contains(accountId);
             assertThat(service.boundProviders(accountId)).containsExactly("github");
-            assertThatThrownBy(() -> service.bind(accountId, github("102")))
+            assertThatThrownBy(() -> service.bind(accountId, github("102"), DEPLOYED_PROVIDER))
                     .isInstanceOfSatisfying(
                             UpstreamAccounts.AccountException.class,
                             failure -> assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.CONFLICT));
@@ -81,7 +82,7 @@ class UpstreamAccountsIntegrationTest {
             var service = context.getBean(UpstreamAccounts.class);
             var jdbc = context.getBean(JdbcTemplate.class);
             var identity = github("301");
-            String accountId = service.create(identity, "upstream-only");
+            String accountId = service.create(identity, "upstream-only", DEPLOYED_PROVIDER);
 
             assertThat(service.findLocalAccountId(identity)).contains(accountId);
             assertThat(service.findLocalAccountId(google("301", null))).isEmpty();
@@ -128,10 +129,10 @@ class UpstreamAccountsIntegrationTest {
             var jdbc = context.getBean(JdbcTemplate.class);
             var original = google("801", "owner@example.org");
             var conflict = google("802", "OWNER@example.ORG");
-            String accountId = service.create(original, "owner");
+            String accountId = service.create(original, "owner", DEPLOYED_PROVIDER);
 
             assertThat(service.findLocalAccountId(conflict)).isEmpty();
-            assertThatThrownBy(() -> service.create(conflict, "new-owner"))
+            assertThatThrownBy(() -> service.create(conflict, "new-owner", DEPLOYED_PROVIDER))
                     .isInstanceOfSatisfying(
                             UpstreamAccounts.AccountException.class,
                             failure -> assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.CONFLICT));
@@ -161,13 +162,13 @@ class UpstreamAccountsIntegrationTest {
             var claimed = google("851", "OWNER@example.org");
             var unclaimed = google("852", "unclaimed@example.org");
 
-            assertThatThrownBy(() -> service.bind(otherId, claimed))
+            assertThatThrownBy(() -> service.bind(otherId, claimed, DEPLOYED_PROVIDER))
                     .isInstanceOfSatisfying(
                             UpstreamAccounts.AccountException.class,
                             failure -> assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.CONFLICT));
             assertThat(service.findLocalAccountId(claimed)).isEmpty();
-            service.bind(ownerId, claimed);
-            service.bind(otherId, unclaimed);
+            service.bind(ownerId, claimed, DEPLOYED_PROVIDER);
+            service.bind(otherId, unclaimed, DEPLOYED_PROVIDER);
 
             assertThat(service.findLocalAccountId(claimed)).contains(ownerId);
             assertThat(service.findLocalAccountId(unclaimed)).contains(otherId);
@@ -214,7 +215,16 @@ class UpstreamAccountsIntegrationTest {
         context.registerBean(JdbcTemplate.class, () -> jdbc);
         context.registerBean(PasswordEncoder.class, () -> encoder);
         context.registerBean(PlatformTransactionManager.class, () -> new JdbcTransactionManager(dataSource));
-        context.registerBean(UpstreamAccounts.class, () -> new UpstreamAccounts(jdbc, encoder, signup, mail, trust));
+        context.registerBean(
+                UpstreamAccounts.class,
+                () -> new UpstreamAccounts(
+                        jdbc,
+                        encoder,
+                        signup,
+                        mail,
+                        identity -> trust
+                                && UpstreamProviderConfiguration.GOOGLE.equals(identity.providerId())
+                                && GOOGLE_ISSUER.equals(identity.issuer())));
         context.refresh();
         return context;
     }
@@ -223,7 +233,7 @@ class UpstreamAccountsIntegrationTest {
             UpstreamAccounts service, UpstreamIdentity identity, String username, CyclicBarrier startingLine) {
         try {
             startingLine.await(CONCURRENCY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            service.create(identity, username);
+            service.create(identity, username, DEPLOYED_PROVIDER);
             return true;
         } catch (UpstreamAccounts.AccountException ex) {
             assertThat(ex.reason()).isEqualTo(UpstreamAccounts.Reason.CONFLICT);

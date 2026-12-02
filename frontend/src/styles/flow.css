@@ -6,6 +6,21 @@
   letter-spacing: -0.045em;
 }
 
+.provider-protocol-mark {
+  align-self: center;
+  display: inline-block;
+  flex: none;
+  margin-inline-start: var(--space-2xs);
+  padding-inline: var(--space-2xs);
+  color: var(--color-action);
+  background: var(--color-muted-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  font-size: 0.72rem;
+  font-weight: 650;
+  vertical-align: middle;
+}
+
 .flow-message {
   margin: var(--space-sm) 0;
   padding: var(--space-xs);

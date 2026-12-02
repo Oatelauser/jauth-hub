@@ -36,6 +36,8 @@ class MfaBrowserIntegrationTest {
     private static final String SETTINGS = "/api/account/mfa";
     private static final String INTERACTION_ID = "interactionId";
     private static final String LOGGED_IN = "/login?authenticated";
+    private static final String MANAGE_PROVIDERS = "/api/admin/providers";
+    private static final String LOGIN_PROVIDERS = "/api/session/providers";
     private static final String BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final int SYMBOL_BITS = 5;
     private static final int STEP_SECONDS = 30;
@@ -44,6 +46,7 @@ class MfaBrowserIntegrationTest {
     Path scratch;
 
     private final String password = UUID.randomUUID().toString();
+    private final String deployedSecret = UUID.randomUUID().toString();
     private ServletWebServerApplicationContext app;
 
     @BeforeEach
@@ -60,6 +63,8 @@ class MfaBrowserIntegrationTest {
                 "--JAUTH_ADMIN_BOOTSTRAP_FILE=" + admin,
                 "--JAUTH_LOCAL_ACCOUNT_FILE=" + user,
                 "--JAUTH_ACCOUNT_MAIL_POLICY=no-mail",
+                "--JAUTH_GITHUB_CLIENT_ID=deployment-test-client",
+                "--JAUTH_GITHUB_CLIENT_SECRET=" + deployedSecret,
                 "--spring.main.banner-mode=off");
     }
 
@@ -114,6 +119,83 @@ class MfaBrowserIntegrationTest {
                             USER);
             assertThat(get(browser, SETTINGS).statusCode()).isEqualTo(401);
         }
+    }
+
+    @Test
+    void administratorCanChangeLoginProvidersWithoutRestartWhileDeploymentRemainsReadOnly() throws Exception {
+        try (var admin = browser();
+                var visitor = browser()) {
+            assertThat(get(admin, MANAGE_PROVIDERS).statusCode()).isEqualTo(401);
+            assertThat(get(visitor, LOGIN_PROVIDERS).body()).contains("GitHub").doesNotContain("google");
+            assertThat(location(login(admin, ADMIN))).isEqualTo("/auth/mfa/setup");
+            assertThat(get(admin, MANAGE_PROVIDERS).statusCode()).isEqualTo(401);
+            String id = (String) json(get(admin, MFA)).get(INTERACTION_ID);
+            enroll(admin, id);
+            assertThat(location(submit(admin, MFA + "/complete", Map.of(INTERACTION_ID, id))))
+                    .isEqualTo(LOGGED_IN);
+
+            var listing = get(admin, MANAGE_PROVIDERS);
+            assertThat(listing.statusCode()).isEqualTo(200);
+            assertThat(listing.body())
+                    .contains("deployment", "deployment-test-client")
+                    .doesNotContain(deployedSecret, "clientSecret");
+            var readOnly = providerJson(
+                    admin, MANAGE_PROVIDERS + "/github/enabled", "PUT", Map.of("expectedVersion", 0, "enabled", false));
+            assertThat(readOnly.statusCode()).isEqualTo(409);
+            assertThat(json(readOnly)).containsEntry("code", "config_readonly");
+
+            String vendorSecret = UUID.randomUUID().toString();
+            var newGoogle = Map.of(
+                    "id",
+                    "google",
+                    "kind",
+                    "google",
+                    "displayName",
+                    "Office Google",
+                    "clientId",
+                    "office-client",
+                    "clientSecret",
+                    vendorSecret,
+                    "enabled",
+                    true,
+                    "trustVerifiedEmail",
+                    true);
+            var created = providerJson(admin, MANAGE_PROVIDERS, "POST", newGoogle);
+            assertThat(created.statusCode()).isEqualTo(201);
+            assertThat(created.body())
+                    .contains("Office Google", "database")
+                    .doesNotContain(vendorSecret, "clientSecret");
+            var provider = JSONObjectUtils.getJSONObject(json(created), "data");
+            assertThat(get(visitor, LOGIN_PROVIDERS).body()).contains("GitHub", "Office Google");
+            var start = get(visitor, "/oauth2/authorization/google");
+            assertThat(location(start))
+                    .startsWith("https://accounts.google.com/")
+                    .contains("code_challenge_method=S256")
+                    .doesNotContain(vendorSecret);
+
+            int version = ((Number) provider.get("version")).intValue();
+            String toggle = MANAGE_PROVIDERS + "/google/enabled";
+            assertThat(providerJson(admin, toggle, "PUT", Map.of("expectedVersion", version + 1, "enabled", false))
+                            .statusCode())
+                    .isEqualTo(409);
+            assertThat(providerJson(admin, toggle, "PUT", Map.of("expectedVersion", version, "enabled", false))
+                            .statusCode())
+                    .isEqualTo(200);
+            assertThat(get(visitor, LOGIN_PROVIDERS).body()).contains("GitHub").doesNotContain("Office Google");
+            assertThat(get(visitor, "/oauth2/authorization/google").statusCode())
+                    .isEqualTo(403);
+        }
+    }
+
+    private HttpResponse<String> providerJson(HttpClient browser, String path, String method, Map<String, ?> input)
+            throws Exception {
+        var csrf = json(get(browser, "/api/session/csrf"));
+        var request = request(path)
+                .header("Content-Type", "application/json")
+                .header("X-CSRF-TOKEN", (String) csrf.get("token"))
+                .method(method, HttpRequest.BodyPublishers.ofString(JSONObjectUtils.toJSONString(input)))
+                .build();
+        return browser.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private String enroll(HttpClient browser, String id) throws Exception {

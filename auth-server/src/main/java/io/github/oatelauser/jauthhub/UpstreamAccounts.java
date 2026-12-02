@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -12,25 +13,23 @@ import org.springframework.transaction.annotation.Transactional;
 class UpstreamAccounts {
 
     private static final int MAX_BCRYPT_BYTES = 72;
-    private static final String GOOGLE_PROVIDER_ID = "google";
-    private static final String GOOGLE_ISSUER = "https://accounts.google.com";
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
     private final boolean externalSignupEnabled;
     private final boolean verifiedEmailRequired;
-    private final boolean trustGoogleVerifiedEmail;
+    private final Predicate<UpstreamIdentity> emailTrust;
 
     UpstreamAccounts(
             JdbcTemplate jdbc,
             PasswordEncoder encoder,
             boolean externalSignupEnabled,
             boolean verifiedEmailRequired,
-            boolean trustGoogleVerifiedEmail) {
+            Predicate<UpstreamIdentity> emailTrust) {
         this.jdbc = jdbc;
         this.encoder = encoder;
         this.externalSignupEnabled = externalSignupEnabled;
         this.verifiedEmailRequired = verifiedEmailRequired;
-        this.trustGoogleVerifiedEmail = trustGoogleVerifiedEmail;
+        this.emailTrust = emailTrust;
     }
 
     Optional<String> findLocalAccountId(UpstreamIdentity identity) {
@@ -82,19 +81,18 @@ class UpstreamAccounts {
     }
 
     Optional<String> trustedVerifiedEmail(UpstreamIdentity identity) {
-        if (!trustGoogleVerifiedEmail
-                || !GOOGLE_PROVIDER_ID.equals(identity.providerId())
-                || !GOOGLE_ISSUER.equals(identity.issuer())) {
+        if (!emailTrust.test(identity)) {
             return Optional.empty();
         }
         return Optional.ofNullable(AccountFields.verifiedEmail(identity.verifiedEmail()));
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void bind(String localAccountId, UpstreamIdentity identity) {
+    public void bind(String localAccountId, UpstreamIdentity identity, long providerVersion) {
         if (!activeAccountLocked(localAccountId)) {
             throw new AccountException(Reason.ACCOUNT_DISABLED);
         }
+        requireProviderLocked(identity, providerVersion);
         if (existingBindingForAccount(localAccountId, identity)) {
             return;
         }
@@ -105,7 +103,8 @@ class UpstreamAccounts {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public String create(UpstreamIdentity identity, String username) {
+    public String create(UpstreamIdentity identity, String username, long providerVersion) {
+        requireProviderLocked(identity, providerVersion);
         enforceSignupPolicy(identity);
         if (!AccountFields.validUsername(username)) {
             throw new AccountException(Reason.INVALID_USERNAME);
@@ -122,6 +121,20 @@ class UpstreamAccounts {
         }
         insertIdentity(id, identity);
         return id;
+    }
+
+    private void requireProviderLocked(UpstreamIdentity identity, long version) {
+        // Version zero identifies deployment configuration, which is immutable for this process.
+        if (version == 0) {
+            return;
+        }
+        var current = jdbc.queryForList("""
+                select configuration_version from jauth_upstream_provider
+                where provider_id = ? and issuer = ? and enabled = true for update
+                """, Long.class, identity.providerId(), identity.issuer());
+        if (!current.contains(version)) {
+            throw new AccountException(Reason.PROVIDER_CHANGED);
+        }
     }
 
     private Optional<String> passwordHash(String localAccountId) {
@@ -198,6 +211,8 @@ class UpstreamAccounts {
         INVALID_USERNAME,
         /** External signup is closed for this deployment. */
         SIGNUP_CLOSED,
+        /** The provider was disabled or changed after the upstream proof was created. */
+        PROVIDER_CHANGED,
         /** No trusted verified email is available for this signup. */
         VERIFIED_EMAIL_REQUIRED
     }

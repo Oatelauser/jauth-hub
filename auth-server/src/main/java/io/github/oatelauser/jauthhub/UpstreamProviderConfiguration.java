@@ -41,6 +41,7 @@ class UpstreamProviderConfiguration {
     private static final String GOOGLE_ISSUER = "https://accounts.google.com";
     private static final Pattern GITHUB_SUBJECT = Pattern.compile("[1-9][0-9]{0,19}");
     private static final Pattern OIDC_SUBJECT = Pattern.compile("[!-~]{1,255}");
+    private static final Pattern GENERIC_ID = Pattern.compile("oidc-[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?");
     private static final String INVALID_IDENTITY = "Invalid upstream identity";
 
     @Bean
@@ -49,36 +50,39 @@ class UpstreamProviderConfiguration {
             PasswordEncoder encoder,
             @Value("${JAUTH_EXTERNAL_SIGNUP_ENABLED:false}") boolean signupEnabled,
             @Value("${JAUTH_ACCOUNT_MAIL_POLICY:verified-email}") String mailPolicy,
-            @Value("${JAUTH_TRUST_GOOGLE_VERIFIED_EMAIL:false}") boolean trustGoogleEmail) {
+            UpstreamCatalog catalog) {
         boolean requiresVerifiedEmail = AccountFields.requiresVerifiedEmail(mailPolicy);
-        return new UpstreamAccounts(jdbc, encoder, signupEnabled, requiresVerifiedEmail, trustGoogleEmail);
+        return new UpstreamAccounts(jdbc, encoder, signupEnabled, requiresVerifiedEmail, catalog::trustVerifiedEmail);
     }
 
     @Bean
-    ClientRegistrationRepository upstreamClientRegistrations(AuthServerProperties properties, Environment environment) {
+    UpstreamRuntimeRegistry upstreamClientRegistrations(
+            AuthServerProperties properties, Environment environment, UpstreamProviderStore store) {
         Map<String, ClientRegistration> registrations = HashMap.newHashMap(2);
         addRegistration(registrations, GITHUB, "GITHUB", properties, environment);
         addRegistration(registrations, GOOGLE, "GOOGLE", properties, environment);
-        return Map.copyOf(registrations)::get;
+        return new UpstreamRuntimeRegistry(registrations, store, properties);
     }
 
     @Bean
-    JwtDecoderFactory<ClientRegistration> upstreamIdTokenDecoderFactory() {
-        return UpstreamHttpClients.idTokenDecoders();
+    JwtDecoderFactory<ClientRegistration> upstreamIdTokenDecoderFactory(TrustedOidcDiscovery trusted) {
+        return UpstreamHttpClients.idTokenDecoders(trusted);
     }
 
     @Bean
     @Order(2)
     SecurityFilterChain upstreamSecurity(
-            HttpSecurity http, ClientRegistrationRepository registrations, UpstreamBrowserFlow flow) throws Exception {
+            HttpSecurity http,
+            ClientRegistrationRepository registrations,
+            UpstreamBrowserFlow flow,
+            TrustedOidcDiscovery trusted)
+            throws Exception {
         var matcher = PathPatternRequestMatcher.withDefaults();
         var context = new NullSecurityContextRepository();
         var requests = new UpstreamAuthorizationRequests(registrations, flow);
         http.securityMatcher(new OrRequestMatcher(
-                matcher.matcher(HttpMethod.GET, START_PATH + "/" + GITHUB),
-                matcher.matcher(HttpMethod.GET, START_PATH + "/" + GOOGLE),
-                matcher.matcher(HttpMethod.GET, CALLBACK_PATH + "/" + GITHUB),
-                matcher.matcher(HttpMethod.GET, CALLBACK_PATH + "/" + GOOGLE)));
+                matcher.matcher(HttpMethod.GET, START_PATH + "/{registrationId}"),
+                matcher.matcher(HttpMethod.GET, CALLBACK_PATH + "/{registrationId}")));
         http.securityContext(security -> security.securityContextRepository(context));
         http.requestCache(AbstractHttpConfigurer::disable);
         http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)));
@@ -91,9 +95,10 @@ class UpstreamProviderConfiguration {
                 .authorizationEndpoint(endpoint ->
                         endpoint.authorizationRequestResolver(requests).authorizationRequestRepository(requests))
                 .redirectionEndpoint(endpoint -> endpoint.baseUri(CALLBACK_PATH + "/*"))
-                .tokenEndpoint(endpoint -> endpoint.accessTokenResponseClient(UpstreamHttpClients.codeExchange()))
+                .tokenEndpoint(
+                        endpoint -> endpoint.accessTokenResponseClient(UpstreamHttpClients.codeExchange(trusted)))
                 .userInfoEndpoint(endpoint -> endpoint.userService(UpstreamHttpClients.githubIdentity())
-                        .oidcUserService(UpstreamHttpClients.googleIdentity()))
+                        .oidcUserService(UpstreamHttpClients.oidcIdentity(trusted)))
                 .successHandler(flow::succeeded)
                 .failureHandler(flow::failed));
         return http.build();
@@ -103,11 +108,18 @@ class UpstreamProviderConfiguration {
         if (!(authentication instanceof OAuth2AuthenticationToken oauth) || !oauth.isAuthenticated()) {
             throw new IllegalArgumentException(INVALID_IDENTITY);
         }
-        return switch (oauth.getAuthorizedClientRegistrationId()) {
-            case GITHUB -> githubIdentity(oauth);
-            case GOOGLE -> googleIdentity(oauth);
-            default -> throw new IllegalArgumentException(INVALID_IDENTITY);
-        };
+        String id = oauth.getAuthorizedClientRegistrationId();
+        if (GITHUB.equals(id)) {
+            return githubIdentity(oauth);
+        }
+        if (GOOGLE.equals(id) || genericId(id)) {
+            return oidcIdentity(oauth, id);
+        }
+        throw new IllegalArgumentException(INVALID_IDENTITY);
+    }
+
+    static boolean genericId(String id) {
+        return id != null && GENERIC_ID.matcher(id).matches();
     }
 
     private static UpstreamIdentity githubIdentity(OAuth2AuthenticationToken oauth) {
@@ -123,7 +135,7 @@ class UpstreamProviderConfiguration {
         return new UpstreamIdentity(GITHUB, GITHUB_ISSUER, number.toString(), null);
     }
 
-    private static UpstreamIdentity googleIdentity(OAuth2AuthenticationToken oauth) {
+    private static UpstreamIdentity oidcIdentity(OAuth2AuthenticationToken oauth, String id) {
         if (!(oauth.getPrincipal() instanceof OidcUser user)) {
             throw new IllegalArgumentException(INVALID_IDENTITY);
         }
@@ -133,10 +145,18 @@ class UpstreamProviderConfiguration {
         if (issuer == null || subject == null || !OIDC_SUBJECT.matcher(subject).matches()) {
             throw new IllegalArgumentException(INVALID_IDENTITY);
         }
-        Object verified = token.getClaims().get(StandardClaimNames.EMAIL_VERIFIED);
-        Object email = token.getClaims().get(StandardClaimNames.EMAIL);
-        String verifiedEmail = Boolean.TRUE.equals(verified) && email instanceof String value ? value : null;
-        return new UpstreamIdentity(GOOGLE, issuer.toExternalForm(), subject, verifiedEmail);
+        String email = verifiedEmail(token.getClaims());
+        var info = user.getUserInfo();
+        if (email == null && genericId(id) && info != null && subject.equals(info.getSubject())) {
+            email = verifiedEmail(info.getClaims());
+        }
+        return new UpstreamIdentity(id, issuer.toExternalForm(), subject, email);
+    }
+
+    private static String verifiedEmail(Map<String, Object> claims) {
+        Object verified = claims.get(StandardClaimNames.EMAIL_VERIFIED);
+        Object email = claims.get(StandardClaimNames.EMAIL);
+        return Boolean.TRUE.equals(verified) && email instanceof String value ? value : null;
     }
 
     private static void addRegistration(

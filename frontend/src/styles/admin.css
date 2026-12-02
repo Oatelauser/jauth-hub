@@ -2,6 +2,12 @@
   margin-block-start: var(--space-xl);
 }
 
+.admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
 .admin-section-header {
   display: flex;
   align-items: baseline;

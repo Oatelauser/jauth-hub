@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElButton } from 'element-plus/es/components/button/index.mjs'
-import { getCsrfFields, getLoginProviders, type CsrfFields, type LoginProvider } from '../api/authorization'
+import { getCsrfFields, getLoginProviders, isGenericProviderId, type CsrfFields, type LoginProvider } from '../api/authorization'
 import { getServiceReadiness } from '../api/readiness'
 import { getLocalRegistration } from '../api/registration'
 import atrium from '../assets/atrium.webp'
@@ -119,8 +119,9 @@ onMounted(() => {
         <h2 id="providers-title">{{ copy.providers }}</h2>
         <ul v-if="providers.length" class="provider-list">
           <li v-for="provider in providers" :key="provider.id">
-            <a :href="'/oauth2/authorization/' + provider.id + (remember ? '?remember=true' : '')" class="provider-link">
+            <a :href="'/oauth2/authorization/' + encodeURIComponent(provider.id) + (remember ? '?remember=true' : '')" class="provider-link">
               {{ formatProviderName(copy.providerSignIn, provider.name) }}
+              <span v-if="isGenericProviderId(provider.id)" class="provider-protocol-mark" aria-hidden="true">OIDC</span>
             </a>
           </li>
         </ul>

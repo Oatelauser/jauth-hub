@@ -4,6 +4,7 @@ import { ElButton } from 'element-plus/es/components/button/index.mjs'
 import {
   getAccountProviders,
   getCsrfFields,
+  isGenericProviderId,
   isProviderId,
   type AccountProviders,
   type CsrfFields,
@@ -13,6 +14,7 @@ import { getDeveloperContext } from '../api/developer'
 import { adminMessages } from '../locales/admin'
 import { developerMessages } from '../locales/developer'
 import { formatProviderName, messages } from '../locales/messages'
+import { providerMessages } from '../locales/providers'
 import ConfirmAccountAction from './ConfirmAccountAction.vue'
 import MfaSettingsPanel from './MfaSettingsPanel.vue'
 
@@ -39,6 +41,9 @@ const adminAccess = ref(false)
 const chosenProvider = computed(() => account.value?.providers.find(provider => provider.id === selected.value))
 const newlyLinked = computed(() => account.value?.providers.find(provider =>
   isProviderId(bound) && provider.id === bound && provider.bound,
+))
+const linkedOidc = computed(() => bound === 'oidc' && account.value?.providers.some(provider =>
+  isGenericProviderId(provider.id) && provider.bound,
 ))
 
 async function loadConnections() {
@@ -115,11 +120,15 @@ onMounted(loadConnections)
       <p v-else-if="newlyLinked" class="flow-message" role="status">
         {{ formatProviderName(copy.success, newlyLinked.name) }}
       </p>
+      <p v-else-if="linkedOidc" class="flow-message" role="status">{{ copy.genericSuccess }}</p>
       <p v-if="!account.providers.length" class="flow-message" role="status">{{ copy.empty }}</p>
       <ul v-else class="connection-list">
         <li v-for="provider in account.providers" :key="provider.id" class="connection-item">
           <div class="provider-info">
-            <strong>{{ provider.name }}</strong>
+            <strong>
+              {{ provider.name }}
+              <span v-if="isGenericProviderId(provider.id)" class="provider-protocol-mark" aria-hidden="true">OIDC</span>
+            </strong>
             <span class="provider-status">
               {{ provider.bound ? copy.bound : copy.available }}
               <span v-if="!provider.enabled">{{ copy.disabled }}</span>
@@ -154,7 +163,7 @@ onMounted(loadConnections)
         :key="chosenProvider.id"
         class="flow-form bind-form"
         method="post"
-        :action="'/api/account/upstream/' + chosenProvider.id + '/bind'"
+        :action="'/api/account/upstream/' + encodeURIComponent(chosenProvider.id) + '/bind'"
         aria-labelledby="bind-title"
         @submit="submit"
       >
@@ -184,6 +193,7 @@ onMounted(loadConnections)
       <nav v-if="developerAccess || adminAccess" class="portal-links" :aria-label="adminMessages['zh-CN'].account">
         <a v-if="developerAccess" class="flow-link" href="/developer/apps">{{ developerMessages['zh-CN'].home }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/catalog">{{ adminMessages['zh-CN'].title }}</a>
+        <a v-if="adminAccess" class="flow-link" href="/admin/providers">{{ providerMessages['zh-CN'].title }}</a>
       </nav>
       <section class="connection-session" aria-labelledby="sessions-title">
         <h2 id="sessions-title">{{ sessionsCopy.title }}</h2>

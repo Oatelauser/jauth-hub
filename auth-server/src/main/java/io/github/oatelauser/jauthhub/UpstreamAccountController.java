@@ -67,9 +67,7 @@ final class UpstreamAccountController {
             return redirect("/account/connections?error=conflict");
         }
         flow.authorizeBinding(request, provider, account);
-        return UpstreamProviderConfiguration.GITHUB.equals(provider)
-                ? redirect("/oauth2/authorization/github")
-                : redirect("/oauth2/authorization/google");
+        return redirect(UpstreamProviderConfiguration.START_PATH + "/" + provider);
     }
 
     @GetMapping("/api/session/external-signup")
@@ -103,12 +101,13 @@ final class UpstreamAccountController {
             return;
         }
         try {
-            String accountId = accounts.create(pending.identity(), username);
+            String accountId = accounts.create(pending.identity(), username, pending.version());
             flow.completeLocalLogin(request, response, accountId, pending.remember());
         } catch (UpstreamAccounts.AccountException failure) {
             switch (failure.reason()) {
                 case INVALID_USERNAME -> redirectSignup(response, SignupError.USERNAME);
                 case CONFLICT -> redirectSignup(response, SignupError.CONFLICT);
+                case PROVIDER_CHANGED -> redirectSignup(response, SignupError.EXPIRED);
                 default -> redirectSignup(response, SignupError.UNAVAILABLE);
             }
         }

@@ -148,11 +148,20 @@ class AuthSecurityConfiguration {
                         "/api/developer/apps/{id}/disable",
                         "/api/developer/apps/{id}/enable")
                 .authenticated()
-                .requestMatchers(HttpMethod.GET, "/api/admin/developers", "/api/admin/catalog")
+                .requestMatchers(HttpMethod.GET, "/api/admin/developers", "/api/admin/catalog", "/api/admin/providers")
                 .hasRole("ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/admin/catalog/resources", "/api/admin/catalog/scopes")
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/admin/catalog/resources",
+                        "/api/admin/catalog/scopes",
+                        "/api/admin/providers")
                 .hasRole("ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/api/admin/developers/{id}", "/api/admin/catalog/scopes/enabled")
+                .requestMatchers(
+                        HttpMethod.PUT,
+                        "/api/admin/developers/{id}",
+                        "/api/admin/catalog/scopes/enabled",
+                        "/api/admin/providers/{id}",
+                        "/api/admin/providers/{id}/enabled")
                 .hasRole("ADMIN")
                 .anyRequest()
                 .denyAll());

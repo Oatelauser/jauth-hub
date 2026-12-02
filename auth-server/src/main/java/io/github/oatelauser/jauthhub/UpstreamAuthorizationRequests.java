@@ -37,14 +37,24 @@ final class UpstreamAuthorizationRequests
 
     @Override
     public OAuth2AuthorizationRequest resolve(HttpServletRequest request, String registrationId) {
-        if (registrationId == null || this.registrations.findByRegistrationId(registrationId) == null) {
+        if (!UpstreamCatalog.knownId(registrationId)) {
+            return null;
+        }
+        var registration = this.registrations.findByRegistrationId(registrationId);
+        if (registration == null) {
             return null;
         }
         var authorization = this.resolver.resolve(request, registrationId);
         if (authorization == null) {
             return null;
         }
-        return this.flow.begin(request, registrationId, authorization.getState()) ? authorization : null;
+        long version = UpstreamRuntimeRegistry.versionOf(registration);
+        if (!this.flow.begin(request, registrationId, authorization.getState(), version)) {
+            return null;
+        }
+        return OAuth2AuthorizationRequest.from(authorization)
+                .attributes(values -> values.put(UpstreamRuntimeRegistry.VERSION, version))
+                .build();
     }
 
     @Override

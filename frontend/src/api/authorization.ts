@@ -24,7 +24,7 @@ export interface ConsentRequest {
 }
 
 const providerIds = ['github', 'google'] as const
-export type ProviderId = typeof providerIds[number]
+export type ProviderId = typeof providerIds[number] | `oidc-${string}`
 
 export interface LoginProvider {
   id: ProviderId
@@ -106,7 +106,11 @@ function isConsentRequest(data: unknown): data is ConsentRequest {
 }
 
 export function isProviderId(value: unknown): value is ProviderId {
-  return providerIds.some(id => id === value)
+  return providerIds.some(id => id === value) || isGenericProviderId(value)
+}
+
+export function isGenericProviderId(value: unknown): value is `oidc-${string}` {
+  return typeof value === 'string' && /^oidc-[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?$/.test(value)
 }
 
 function isLoginProvider(value: unknown): value is LoginProvider {

@@ -10,7 +10,12 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = {DeveloperPortalController.class, AdminClientCatalogController.class})
+@RestControllerAdvice(
+        assignableTypes = {
+            DeveloperPortalController.class,
+            AdminClientCatalogController.class,
+            UpstreamProviderAdminController.class
+        })
 final class ClientRegistryAdvice {
 
     @ExceptionHandler(ClientRegistryException.class)
@@ -36,6 +41,35 @@ final class ClientRegistryAdvice {
             default -> "无法保存当前配置";
         };
         return problem(status, reason.name().toLowerCase(Locale.ROOT), message);
+    }
+
+    @ExceptionHandler(UpstreamConfigurationException.class)
+    ResponseEntity<SimpleResponse<Void>> provider(UpstreamConfigurationException exception) {
+        var reason = exception.reason();
+        var status = switch (reason) {
+            case FORBIDDEN, ISSUER_NOT_ALLOWED -> HttpStatus.FORBIDDEN;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CONFLICT -> HttpStatus.CONFLICT;
+            case DISCOVERY_UNAVAILABLE, CREDENTIALS_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            default -> HttpStatus.BAD_REQUEST;
+        };
+        String message = switch (reason) {
+            case FORBIDDEN -> "当前账号无权管理登录提供方";
+            case NOT_FOUND -> "未找到登录提供方";
+            case CONFLICT -> "提供方配置已更新，请刷新后重试";
+            case INVALID_INPUT -> "请检查提供方标识、客户端和密钥";
+            case ISSUER_NOT_ALLOWED -> "该签发者尚未由部署方放行";
+            case DISCOVERY_UNAVAILABLE -> "暂时无法验证提供方配置，当前配置保持生效";
+            case DISCOVERY_INVALID -> "发现文档或端点不符合当前部署要求";
+            case CREDENTIALS_UNAVAILABLE -> "凭据保护服务暂不可用，请联系部署方";
+            default -> "无法保存当前提供方配置";
+        };
+        return problem(status, reason.name().toLowerCase(Locale.ROOT), message);
+    }
+
+    @ExceptionHandler(UpstreamProviderAdminController.ReadOnlyProviderException.class)
+    ResponseEntity<SimpleResponse<Void>> readOnlyProvider() {
+        return problem(HttpStatus.CONFLICT, "config_readonly", "此提供方由部署方配置");
     }
 
     @ExceptionHandler({

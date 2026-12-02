@@ -45,8 +45,8 @@ final class UpstreamBrowserFlow {
                         new BindingIntent(providerId, localId, Instant.now().plus(BINDING_PROOF_LIFETIME)));
     }
 
-    boolean begin(HttpServletRequest request, String providerId, String state) {
-        if (state == null || !catalog.enabled(providerId)) {
+    boolean begin(HttpServletRequest request, String providerId, String state, long version) {
+        if (state == null || !matchesConfiguration(providerId, version)) {
             return false;
         }
         var session = request.getSession(true);
@@ -65,7 +65,7 @@ final class UpstreamBrowserFlow {
         }
         session.removeAttribute(SIGNUP);
         boolean remember = "true".equals(request.getParameter("remember"));
-        session.setAttribute(ATTEMPT, new Attempt(providerId, state, currentId, expires, remember));
+        session.setAttribute(ATTEMPT, new Attempt(providerId, state, currentId, expires, remember, version));
         return true;
     }
 
@@ -76,7 +76,8 @@ final class UpstreamBrowserFlow {
         }
         return attempt.providerId().equals(providerId)
                 && attempt.state().equals(state)
-                && Instant.now().isBefore(attempt.expiresAt());
+                && Instant.now().isBefore(attempt.expiresAt())
+                && matchesConfiguration(providerId, attempt.version());
     }
 
     void succeeded(HttpServletRequest request, HttpServletResponse response, Authentication authentication) {
@@ -87,7 +88,8 @@ final class UpstreamBrowserFlow {
         }
         try {
             UpstreamIdentity identity = UpstreamProviderConfiguration.identity(authentication);
-            if (!attempt.providerId().equals(identity.providerId()) || !catalog.enabled(identity.providerId())) {
+            if (!attempt.providerId().equals(identity.providerId())
+                    || !matchesConfiguration(identity.providerId(), attempt.version())) {
                 redirectFailure(response, attempt);
                 return;
             }
@@ -97,7 +99,9 @@ final class UpstreamBrowserFlow {
                 finishBinding(request, response, attempt, identity);
             }
         } catch (UpstreamAccounts.AccountException failure) {
-            if (attempt.localId() != null) {
+            if (failure.reason() == UpstreamAccounts.Reason.PROVIDER_CHANGED) {
+                redirectFailure(response, attempt);
+            } else if (attempt.localId() != null) {
                 redirectBindingConflict(response);
             } else {
                 redirectDisabledAccount(response);
@@ -119,7 +123,7 @@ final class UpstreamBrowserFlow {
         Object candidate = session.getAttribute(SIGNUP);
         if (candidate instanceof PendingSignup pending
                 && Instant.now().isBefore(pending.expiresAt())
-                && catalog.enabled(pending.identity().providerId())) {
+                && matchesConfiguration(pending.identity().providerId(), pending.version())) {
             return pending;
         }
         session.removeAttribute(SIGNUP);
@@ -154,7 +158,11 @@ final class UpstreamBrowserFlow {
                 .setAttribute(
                         SIGNUP,
                         new PendingSignup(
-                                UUID.randomUUID().toString(), identity, attempt.expiresAt(), attempt.remember()));
+                                UUID.randomUUID().toString(),
+                                identity,
+                                attempt.expiresAt(),
+                                attempt.remember(),
+                                attempt.version()));
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader(HttpHeaders.LOCATION, "/register/external");
     }
@@ -165,13 +173,19 @@ final class UpstreamBrowserFlow {
             redirectFailure(response, attempt);
             return;
         }
-        accounts.bind(attempt.localId(), identity);
+        accounts.bind(attempt.localId(), identity, attempt.version());
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         if (UpstreamProviderConfiguration.GITHUB.equals(identity.providerId())) {
             response.setHeader(HttpHeaders.LOCATION, "/account/connections?bound=github");
-        } else {
+        } else if (UpstreamProviderConfiguration.GOOGLE.equals(identity.providerId())) {
             response.setHeader(HttpHeaders.LOCATION, "/account/connections?bound=google");
+        } else {
+            response.setHeader(HttpHeaders.LOCATION, "/account/connections?bound=oidc");
         }
+    }
+
+    private boolean matchesConfiguration(String providerId, long version) {
+        return catalog.matchesVersion(providerId, version);
     }
 
     private static boolean matchesBinding(BindingIntent binding, String providerId, String localId, Instant now) {
@@ -227,12 +241,14 @@ final class UpstreamBrowserFlow {
         private static final long serialVersionUID = 1L;
     }
 
-    private record Attempt(String providerId, String state, String localId, Instant expiresAt, boolean remember)
+    private record Attempt(
+            String providerId, String state, String localId, Instant expiresAt, boolean remember, long version)
             implements Serializable {
         private static final long serialVersionUID = 1L;
     }
 
-    record PendingSignup(String confirmationId, UpstreamIdentity identity, Instant expiresAt, boolean remember)
+    record PendingSignup(
+            String confirmationId, UpstreamIdentity identity, Instant expiresAt, boolean remember, long version)
             implements Serializable {
         private static final long serialVersionUID = 1L;
     }

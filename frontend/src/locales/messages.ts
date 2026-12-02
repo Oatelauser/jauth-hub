@@ -67,6 +67,7 @@ const zh = {
       cancel: '取消',
       submitting: '正在验证…',
       success: '已绑定 {provider}。',
+      genericSuccess: '通用 OIDC 登录方式已绑定。',
       errors: {
         password: '密码不正确。请重试。',
         unavailable: '此登录方式当前不可用。请选择其他方式。',
@@ -169,6 +170,7 @@ const en: typeof zh = {
       cancel: 'Cancel',
       submitting: 'Verifying…',
       success: '{provider} is now linked.',
+      genericSuccess: 'The OIDC sign-in method is now linked.',
       errors: {
         password: 'The password is incorrect. Try again.',
         unavailable: 'This sign-in method is unavailable. Choose another method.',

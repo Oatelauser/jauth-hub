@@ -38,7 +38,11 @@ final class MfaSecrets {
     private static final int KEY_BYTES = 32;
     private static final int NONCE_BYTES = 12;
     private static final int TAG_BITS = 128;
-    private static final int SEALED_BYTES = NONCE_BYTES + TotpCodes.SECRET_BYTES + TAG_BITS / Byte.SIZE;
+    private static final int ENCRYPTION_OVERHEAD = NONCE_BYTES + TAG_BITS / Byte.SIZE;
+    private static final int BITS_PER_BASE64_SYMBOL = 6;
+    private static final int SEALED_BYTES = ENCRYPTION_OVERHEAD + TotpCodes.SECRET_BYTES;
+    static final int MAX_PROVIDER_SECRET_BYTES = 2048;
+    private static final String PROVIDER_CREDENTIAL = "jauth-upstream-credential-v1";
     private static final int RECOVERY_BYTES = 16;
     private static final int MAX_KEY_FILE_BYTES = 128;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -65,17 +69,52 @@ final class MfaSecrets {
             byte[] nonce = randomBytes(NONCE_BYTES);
             Cipher cipher = cipher(Cipher.ENCRYPT_MODE, nonce, purpose, accountId);
             byte[] encrypted = cipher.doFinal(secret);
-            return encode(
-                    ByteBuffer.allocate(SEALED_BYTES).put(nonce).put(encrypted).array());
+            return encode(ByteBuffer.allocate(NONCE_BYTES + encrypted.length)
+                    .put(nonce)
+                    .put(encrypted)
+                    .array());
         } catch (GeneralSecurityException ex) {
             throw new MfaUnavailableException("MFA credential encryption failed");
         }
     }
 
     byte[] open(String purpose, String accountId, String sealed) {
+        return open(purpose, accountId, sealed, SEALED_BYTES, SEALED_BYTES);
+    }
+
+    String sealProviderSecret(String providerId, String secret) {
+        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
         try {
+            if (bytes.length == 0 || bytes.length > MAX_PROVIDER_SECRET_BYTES) {
+                throw new IllegalArgumentException("Invalid upstream credential length");
+            }
+            return seal(PROVIDER_CREDENTIAL, providerId, bytes);
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    String openProviderSecret(String providerId, String sealed) {
+        byte[] bytes = open(
+                PROVIDER_CREDENTIAL,
+                providerId,
+                sealed,
+                ENCRYPTION_OVERHEAD + 1,
+                ENCRYPTION_OVERHEAD + MAX_PROVIDER_SECRET_BYTES);
+        try {
+            return new String(bytes, StandardCharsets.UTF_8);
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    private byte[] open(String purpose, String accountId, String sealed, int minBytes, int maxBytes) {
+        try {
+            if (sealed.length() > Math.ceilDiv(maxBytes * Byte.SIZE, BITS_PER_BASE64_SYMBOL)) {
+                throw new MfaUnavailableException("MFA credential cannot be read");
+            }
             byte[] encoded = Base64.getUrlDecoder().decode(sealed);
-            if (encoded.length != SEALED_BYTES) {
+            if (encoded.length < minBytes || encoded.length > maxBytes) {
                 throw new MfaUnavailableException("MFA credential cannot be read");
             }
             byte[] nonce = Arrays.copyOf(encoded, NONCE_BYTES);

@@ -1,0 +1,23 @@
+.provider-callback,
+.provider-readonly-note,
+.provider-trust-note {
+  margin-block-start: var(--space-sm);
+}
+
+.provider-callback .developer-hint {
+  margin-block-start: var(--space-2xs);
+}
+
+.provider-config-form .flow-check {
+  margin-block-start: var(--space-2xs);
+}
+
+.provider-config-form .developer-fixed-value {
+  overflow-wrap: anywhere;
+}
+
+@media (width <= 36rem) {
+  .provider-callback .developer-secret {
+    flex-wrap: wrap;
+  }
+}

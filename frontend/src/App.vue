@@ -12,10 +12,12 @@ import VerifyRegistrationView from './pages/VerifyRegistrationView.vue'
 import { adminMessages } from './locales/admin'
 import { developerMessages } from './locales/developer'
 import { messages } from './locales/messages'
+import { providerMessages } from './locales/providers'
 
 const developerTitle = developerMessages['zh-CN'].title
 const DeveloperAppsView = defineAsyncComponent(() => import('./pages/DeveloperAppsView.vue'))
 const AdminCatalogView = defineAsyncComponent(() => import('./pages/AdminCatalogView.vue'))
+const AdminProvidersView = defineAsyncComponent(() => import('./pages/AdminProvidersView.vue'))
 
 const pages = [
   { path: '/oauth/consent', title: messages.auth.consent.title, component: ConsentView },
@@ -30,6 +32,7 @@ const pages = [
   { path: '/developer/apps', title: developerTitle, component: DeveloperAppsView },
   { path: '/developer/apps/new', title: developerTitle, component: DeveloperAppsView },
   { path: '/admin/catalog', title: adminMessages['zh-CN'].title, component: AdminCatalogView },
+  { path: '/admin/providers', title: providerMessages['zh-CN'].title, component: AdminProvidersView },
 ]
 const page = pages.find(({ path }) => path === window.location.pathname)
   ?? { title: messages.auth.login.title, component: LoginView }
