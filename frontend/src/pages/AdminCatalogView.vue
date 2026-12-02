@@ -14,9 +14,11 @@ import {
 import { getDeveloperContext } from '../api/developer'
 import type { PortalIssue } from '../api/portal'
 import { adminMessages } from '../locales/admin'
+import { accountLifecycleMessages } from '../locales/accountLifecycle'
 import { messages } from '../locales/messages'
 import { providerMessages } from '../locales/providers'
 import { recoveryMessages } from '../locales/recovery'
+import { auditMessages } from '../locales/securityAudit'
 import AdminCatalogForm, { type CatalogDraft } from './AdminCatalogForm.vue'
 import AdminDeveloperPanel from './AdminDeveloperPanel.vue'
 import PortalActionDialog, { type PortalDialogState } from './PortalActionDialog.vue'
@@ -180,6 +182,8 @@ onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
       <a class="flow-link" href="/account/connections">{{ copy.account }}</a>
       <a v-if="!loading && !issue" class="flow-link" href="/admin/providers">{{ providerMessages['zh-CN'].title }}</a>
       <a v-if="!loading && !issue" class="flow-link" href="/admin/recovery">{{ recoveryMessages['zh-CN'].admin.title }}</a>
+      <a v-if="!loading && !issue" class="flow-link" href="/admin/accounts">{{ accountLifecycleMessages['zh-CN'].admin.title }}</a>
+      <a v-if="!loading && !issue" class="flow-link" href="/admin/audit">{{ auditMessages['zh-CN'].title }}</a>
     </div>
     <header class="developer-header">
       <div>

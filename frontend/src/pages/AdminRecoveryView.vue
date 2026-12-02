@@ -5,6 +5,7 @@ import { getDeveloperContext } from '../api/developer'
 import type { PortalIssue } from '../api/portal'
 import { findRecoveryTarget, issueIntranetPasswordReset, resetAccountMfa, type RecoveryTarget } from '../api/recovery'
 import { adminMessages } from '../locales/admin'
+import { accountLifecycleMessages } from '../locales/accountLifecycle'
 import { messages } from '../locales/messages'
 import { recoveryMessages } from '../locales/recovery'
 import PortalActionDialog, { type PortalDialogState } from './PortalActionDialog.vue'
@@ -116,6 +117,7 @@ onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
     <nav class="recovery-navigation" :aria-label="copy.title">
       <a class="flow-link" href="/account/connections">{{ recovery.password.back }}</a>
       <a v-if="!loading && !accessIssue" class="flow-link" href="/admin/catalog">{{ adminMessages['zh-CN'].title }}</a>
+      <a v-if="!loading && !accessIssue" class="flow-link" href="/admin/accounts">{{ accountLifecycleMessages['zh-CN'].admin.title }}</a>
     </nav>
     <p v-if="loading" class="flow-message" role="status">{{ recovery.loading }}</p>
     <template v-else-if="accessIssue">

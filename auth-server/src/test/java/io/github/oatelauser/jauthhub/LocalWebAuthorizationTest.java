@@ -182,6 +182,9 @@ class LocalWebAuthorizationTest {
         assertThat(server.getBean(JdbcTemplate.class)
                         .queryForObject("select token_digest from jauth_spent_refresh", String.class))
                 .isEqualTo(DigestAuthorizationServiceImpl.digest(spent));
+        assertThat(server.getBean(JdbcTemplate.class)
+                        .queryForList("select event_type from jauth_security_audit", String.class))
+                .contains("app.authorized", "token.refreshed");
 
         assertActive(oldAccess, true);
         assertActive(newAccess, true);

@@ -257,7 +257,7 @@ class ProviderConfigurationIntegrationTest {
     }
 
     private UpstreamProviderStore store(TrustedOidcDiscovery discovery) {
-        return new UpstreamProviderStore(jdbc, transactions, secrets, discovery);
+        return new UpstreamProviderStore(jdbc, transactions, secrets, discovery, new SecurityAudit(jdbc, 180));
     }
 
     private static UpstreamProviderStore.CreateDraft github(String secret) {

@@ -12,18 +12,24 @@ import MfaSetupView from './pages/MfaSetupView.vue'
 import ResetPasswordView from './pages/ResetPasswordView.vue'
 import VerifyRegistrationView from './pages/VerifyRegistrationView.vue'
 import { adminMessages } from './locales/admin'
+import { accountLifecycleMessages } from './locales/accountLifecycle'
 import { developerMessages } from './locales/developer'
 import { messages } from './locales/messages'
 import { providerMessages } from './locales/providers'
 import { recoveryMessages } from './locales/recovery'
+import { auditMessages } from './locales/securityAudit'
 
 const developerTitle = developerMessages['zh-CN'].title
 const recovery = recoveryMessages['zh-CN']
+const accountLifecycle = accountLifecycleMessages['zh-CN']
 const DeveloperAppsView = defineAsyncComponent(() => import('./pages/DeveloperAppsView.vue'))
 const AdminCatalogView = defineAsyncComponent(() => import('./pages/AdminCatalogView.vue'))
 const AdminProvidersView = defineAsyncComponent(() => import('./pages/AdminProvidersView.vue'))
 const AdminRecoveryView = defineAsyncComponent(() => import('./pages/AdminRecoveryView.vue'))
 const AccountSecurityView = defineAsyncComponent(() => import('./pages/AccountSecurityView.vue'))
+const AccountDeletionView = defineAsyncComponent(() => import('./pages/AccountDeletionView.vue'))
+const AdminAccountsView = defineAsyncComponent(() => import('./pages/AdminAccountsView.vue'))
+const AdminAuditView = defineAsyncComponent(() => import('./pages/AdminAuditView.vue'))
 
 const pages = [
   { path: '/oauth/consent', title: messages.auth.consent.title, component: ConsentView },
@@ -34,6 +40,7 @@ const pages = [
   { path: '/password/reset', title: recovery.reset.title, component: ResetPasswordView },
   { path: '/account/connections', title: messages.auth.connections.title, component: AccountConnectionsView },
   { path: '/account/security', title: recovery.password.title, component: AccountSecurityView },
+  { path: '/account/deletion', title: accountLifecycle.self.title, component: AccountDeletionView },
   { path: '/account/apps', title: messages.auth.grants.applications.title, component: AuthorizedApplicationsView },
   { path: '/account/applications', title: messages.auth.grants.applications.title, component: AuthorizedApplicationsView },
   { path: '/auth/mfa', title: messages.auth.mfa.challengeTitle, component: MfaChallengeView },
@@ -43,6 +50,8 @@ const pages = [
   { path: '/admin/catalog', title: adminMessages['zh-CN'].title, component: AdminCatalogView },
   { path: '/admin/providers', title: providerMessages['zh-CN'].title, component: AdminProvidersView },
   { path: '/admin/recovery', title: recovery.admin.title, component: AdminRecoveryView },
+  { path: '/admin/accounts', title: accountLifecycle.admin.title, component: AdminAccountsView },
+  { path: '/admin/audit', title: auditMessages['zh-CN'].title, component: AdminAuditView },
 ]
 const page = pages.find(({ path }) => path === window.location.pathname)
   ?? { title: messages.auth.login.title, component: LoginView }

@@ -1,6 +1,5 @@
 package io.github.oatelauser.jauthhub;
 
-import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -12,11 +11,14 @@ class AccountIdentityUnlink {
     private final JdbcTemplate jdbc;
     private final UpstreamCatalog providers;
     private final AccountAccessRevocation revocation;
+    private final SecurityAudit audit;
 
-    AccountIdentityUnlink(JdbcTemplate jdbc, UpstreamCatalog providers, AccountAccessRevocation revocation) {
+    AccountIdentityUnlink(
+            JdbcTemplate jdbc, UpstreamCatalog providers, AccountAccessRevocation revocation, SecurityAudit audit) {
         this.jdbc = jdbc;
         this.providers = providers;
         this.revocation = revocation;
+        this.audit = audit;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -41,10 +43,7 @@ class AccountIdentityUnlink {
                 accountId,
                 provider);
         revocation.revokeLocked(accountId);
-        jdbc.update("""
-                insert into jauth_security_audit (event_id, event_type, actor_account_id, target_account_id, provider_id)
-                values (?, 'account.identity_unlinked', ?, ?, ?)
-                """, UUID.randomUUID().toString(), accountId, accountId, provider);
+        audit.record("account.identity_unlinked", accountId, accountId, null, provider);
         return Outcome.REMOVED;
     }
 

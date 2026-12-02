@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -31,16 +30,19 @@ class AccountRecovery {
     private final JdbcTemplate jdbc;
     private final PasswordEncoder passwords;
     private final AccountAccessRevocation revocation;
+    private final SecurityAudit audit;
     private final boolean emailRequired;
 
     AccountRecovery(
             JdbcTemplate jdbc,
             PasswordEncoder passwords,
             AccountAccessRevocation revocation,
+            SecurityAudit audit,
             @Value("${JAUTH_ACCOUNT_MAIL_POLICY:verified-email}") String mailPolicy) {
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.revocation = revocation;
+        this.audit = audit;
         this.emailRequired = AccountFields.requiresVerifiedEmail(mailPolicy);
     }
 
@@ -233,10 +235,7 @@ class AccountRecovery {
     }
 
     private void audit(String event, String actor, String target) {
-        jdbc.update("""
-                insert into jauth_security_audit (event_id, event_type, actor_account_id, target_account_id)
-                values (?, ?, ?, ?)
-                """, UUID.randomUUID().toString(), event, actor, target);
+        audit.record(event, actor, target);
     }
 
     record ResetChallenge(String token, String email) {

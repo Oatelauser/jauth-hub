@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
@@ -23,18 +22,21 @@ class AccountGrants {
     private final OAuth2AuthorizationConsentService consents;
     private final AuthorizationAccountGuard guard;
     private final AccountAccessRevocation revocation;
+    private final SecurityAudit audit;
 
     AccountGrants(
             JdbcTemplate jdbc,
             RegisteredClientRepository clients,
             OAuth2AuthorizationConsentService consents,
             AuthorizationAccountGuard guard,
-            AccountAccessRevocation revocation) {
+            AccountAccessRevocation revocation,
+            SecurityAudit audit) {
         this.jdbc = jdbc;
         this.clients = clients;
         this.consents = consents;
         this.guard = guard;
         this.revocation = revocation;
+        this.audit = audit;
     }
 
     List<Application> list(String accountId) {
@@ -70,7 +72,7 @@ class AccountGrants {
                 accountId,
                 clientId);
         if (grants != 0 || consent != 0) {
-            audit("app.revoked", accountId, clientId);
+            audit.record("app.revoked", accountId, accountId, clientId, null);
         }
         return true;
     }
@@ -82,7 +84,7 @@ class AccountGrants {
         }
         String accountId = authentication.getName();
         revocation.revokeLocked(accountId);
-        audit("account.sessions_revoked", accountId, null);
+        audit.record("account.sessions_revoked", accountId, accountId);
         return true;
     }
 
@@ -107,14 +109,6 @@ class AccountGrants {
                 client == null ? usage.id() : client.getClientName(),
                 scopes,
                 usage.lastUsedAt());
-    }
-
-    private void audit(String event, String accountId, String clientId) {
-        jdbc.update("""
-                insert into jauth_security_audit
-                    (event_id, event_type, actor_account_id, target_account_id, registered_client_id)
-                values (?, ?, ?, ?, ?)
-                """, UUID.randomUUID().toString(), event, accountId, accountId, clientId);
     }
 
     record Application(String id, String clientId, String name, List<String> scopes, OffsetDateTime lastUsedAt) {}

@@ -208,7 +208,7 @@ class ManagedClientStore {
         return credentials.replace(id);
     }
 
-    private void enforceOwnerQuota(String actor) {
+    void enforceOwnerQuota(String actor) {
         Integer count =
                 jdbc.queryForObject("select count(*) from jauth_oauth_client where owner_id = ?", Integer.class, actor);
         if (count != null && count >= ownerQuota) {

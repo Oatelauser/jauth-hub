@@ -133,31 +133,35 @@ class WebClientConfiguration {
         }
         Instant deadline = families.deadline(authorization.getId())
                 .orElseThrow(() -> new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT));
-        context.getClaims().claims(claims -> {
-            if (claims.get(JwtClaimNames.IAT) instanceof Instant issuedAt && !deadline.isAfter(issuedAt)) {
-                throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
-            }
-            if (claims.get(JwtClaimNames.EXP) instanceof Instant expires && deadline.isBefore(expires)) {
-                claims.put(JwtClaimNames.EXP, deadline);
-            }
-        });
+        var builder = context.getClaims();
+        var claims = builder.build();
+        var issuedAt = claims.getClaimAsInstant(JwtClaimNames.IAT);
+        var expiresAt = claims.getClaimAsInstant(JwtClaimNames.EXP);
+        if (issuedAt != null && !deadline.isAfter(issuedAt)) {
+            throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+        }
+        if (expiresAt != null && deadline.isBefore(expiresAt)) {
+            builder.expiresAt(deadline);
+        }
     }
 
     @Bean
     OAuth2TokenCustomizer<JwtEncodingContext> idTokenLifetime() {
-        return context -> context.getClaims().claims(claims -> {
-            if (claims.get(JwtClaimNames.IAT) instanceof Instant issuedAt) {
-                claims.put(JwtClaimNames.EXP, issuedAt.plus(Duration.ofMinutes(5)));
+        return context -> {
+            var claims = context.getClaims();
+            var issuedAt = claims.build().getIssuedAt();
+            if (issuedAt != null) {
+                claims.expiresAt(issuedAt.plus(Duration.ofMinutes(5)));
             }
             var principal = context.getPrincipal();
             if (principal != null
                     && principal.getDetails() instanceof Map<?, ?> details
                     && details.get(BrowserSessionLifetimeFilter.AUTH_TIME) instanceof String authenticationTime) {
-                claims.put(
+                claims.claim(
                         IdTokenClaimNames.AUTH_TIME,
                         Instant.parse(authenticationTime).getEpochSecond());
             }
-        });
+        };
     }
 
     private record ConfiguredClients(Map<String, RegisteredClient> registrations)

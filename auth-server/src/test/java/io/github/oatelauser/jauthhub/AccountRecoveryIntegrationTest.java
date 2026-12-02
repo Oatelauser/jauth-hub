@@ -286,7 +286,8 @@ class AccountRecoveryIntegrationTest {
         context.registerBean(PlatformTransactionManager.class, () -> new JdbcTransactionManager(source));
         context.registerBean(AccountRecovery.class, () -> {
             JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
-            return new AccountRecovery(jdbc, passwords, new AccountAccessRevocation(jdbc), policy);
+            return new AccountRecovery(
+                    jdbc, passwords, new AccountAccessRevocation(jdbc), new SecurityAudit(jdbc, 180), policy);
         });
         context.refresh();
         return context;

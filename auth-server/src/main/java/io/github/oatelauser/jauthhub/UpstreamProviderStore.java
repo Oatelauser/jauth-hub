@@ -8,7 +8,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,13 +49,19 @@ final class UpstreamProviderStore {
     private final TransactionTemplate transactions;
     private final MfaSecrets secrets;
     private final TrustedOidcDiscovery discovery;
+    private final SecurityAudit audit;
 
     UpstreamProviderStore(
-            JdbcTemplate jdbc, PlatformTransactionManager manager, MfaSecrets secrets, TrustedOidcDiscovery discovery) {
+            JdbcTemplate jdbc,
+            PlatformTransactionManager manager,
+            MfaSecrets secrets,
+            TrustedOidcDiscovery discovery,
+            SecurityAudit audit) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(manager);
         this.secrets = secrets;
         this.discovery = discovery;
+        this.audit = audit;
     }
 
     List<Provider> list() {
@@ -250,10 +255,7 @@ final class UpstreamProviderStore {
     }
 
     private void audit(String actor, String id, String event) {
-        jdbc.update("""
-                insert into jauth_security_audit (event_id, event_type, actor_account_id, provider_id)
-                values (?, ?, ?, ?)
-                """, UUID.randomUUID().toString(), event, actor, id);
+        audit.record(event, actor, null, null, id);
     }
 
     private static void validateIdentity(CreateDraft draft) {

@@ -61,6 +61,7 @@ class AuthSecurityConfiguration {
             PlatformTransactionManager transactionManager,
             BrowserAccountSessions browserAccounts,
             AuthorizationAccountGuard accountGuard,
+            SecurityAudit audit,
             PublicEndpointCors publicCors)
             throws Exception {
         http.oauth2AuthorizationServer(server -> {
@@ -68,10 +69,10 @@ class AuthSecurityConfiguration {
             http.securityMatcher(new OrRequestMatcher(
                     server.getEndpointsMatcher(),
                     PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.OPTIONS, "/oauth2/token")));
-            server.authorizationEndpoint(
-                    endpoint -> endpoint.consentPage(properties.issuer() + BrowserAuthorizationJourney.CONSENT_PATH)
-                            .authenticationProviders(providers -> installConsentProvider(
-                                    providers, authorizations, clients, jdbc, transactionManager, accountGuard)));
+            server.authorizationEndpoint(endpoint -> endpoint.consentPage(
+                            properties.issuer() + BrowserAuthorizationJourney.CONSENT_PATH)
+                    .authenticationProviders(providers -> installConsentProvider(
+                            providers, authorizations, clients, jdbc, transactionManager, accountGuard, audit)));
             webProtocol.configure(server);
         });
         http.exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
@@ -142,6 +143,7 @@ class AuthSecurityConfiguration {
                         "/api/account/upstream",
                         "/api/account/mfa",
                         "/api/account/security",
+                        "/api/account/deletion",
                         "/api/account/authorizations")
                 .authenticated()
                 .requestMatchers(
@@ -150,6 +152,7 @@ class AuthSecurityConfiguration {
                         "/api/account/upstream/{provider}/unbind",
                         "/api/account/mfa/start",
                         "/api/account/password",
+                        "/api/account/deletion",
                         "/api/account/authorizations/revoke",
                         "/api/account/sessions/revoke-all")
                 .authenticated();
@@ -171,7 +174,12 @@ class AuthSecurityConfiguration {
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/admin/developers", "/api/admin/catalog", "/api/admin/providers")
                 .hasRole("ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/admin/accounts/recovery-target")
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/admin/accounts",
+                        "/api/admin/accounts/{id}",
+                        "/api/admin/accounts/recovery-target",
+                        "/api/admin/audit")
                 .hasRole("ADMIN")
                 .requestMatchers(
                         HttpMethod.POST,
@@ -179,6 +187,12 @@ class AuthSecurityConfiguration {
                         "/api/admin/catalog/scopes",
                         "/api/admin/accounts/{id}/password-recovery",
                         "/api/admin/accounts/{id}/mfa-reset",
+                        "/api/admin/accounts/{id}/enable",
+                        "/api/admin/accounts/{id}/disable",
+                        "/api/admin/accounts/{id}/deletion/begin",
+                        "/api/admin/accounts/{id}/deletion/complete",
+                        "/api/admin/accounts/{id}/apps/{application}/transfer",
+                        "/api/admin/accounts/{id}/apps/{application}/dispose",
                         "/api/admin/providers")
                 .hasRole("ADMIN")
                 .requestMatchers(
@@ -240,11 +254,12 @@ class AuthSecurityConfiguration {
             RegisteredClientRepository clients,
             JdbcTemplate jdbc,
             PlatformTransactionManager transactionManager,
-            AuthorizationAccountGuard accountGuard) {
+            AuthorizationAccountGuard accountGuard,
+            SecurityAudit audit) {
         providers.replaceAll(provider -> {
             if (provider instanceof OAuth2AuthorizationConsentAuthenticationProvider) {
                 return new BrowserConsentProvider(
-                        provider, authorizations, clients, jdbc, transactionManager, accountGuard);
+                        provider, authorizations, clients, jdbc, transactionManager, accountGuard, audit);
             }
             if (provider instanceof OAuth2AuthorizationCodeRequestAuthenticationProvider codeRequest) {
                 codeRequest.setAuthenticationValidator(AuthSecurityConfiguration::validateAuthorizationRequest);

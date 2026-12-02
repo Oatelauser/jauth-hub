@@ -36,6 +36,7 @@ final class WebProtocol {
     private final AuthorizationAccountGuard accountGuard;
     private final AccountGrants grants;
     private final GrantCatalogPolicy catalog;
+    private final SecurityAudit audit;
 
     WebProtocol(
             TransactionTemplate transaction,
@@ -43,13 +44,15 @@ final class WebProtocol {
             TokenFamilies families,
             AuthorizationAccountGuard accountGuard,
             AccountGrants grants,
-            GrantCatalogPolicy catalog) {
+            GrantCatalogPolicy catalog,
+            SecurityAudit audit) {
         this.transaction = transaction;
         this.authorizations = authorizations;
         this.families = families;
         this.accountGuard = accountGuard;
         this.grants = grants;
         this.catalog = catalog;
+        this.audit = audit;
     }
 
     void configure(OAuth2AuthorizationServerConfigurer server) {
@@ -60,9 +63,11 @@ final class WebProtocol {
                     }
                 })));
         server.authorizationServerMetadataEndpoint(endpoint -> endpoint.authorizationServerMetadataCustomizer(
-                metadata -> metadata.claims(this::describeCapabilities)));
+                metadata -> metadata.claims(WebProtocol::describeCapabilities)
+                        .claim("scopes_supported", catalog.advertisedScopes())));
         server.oidc(oidc -> oidc.providerConfigurationEndpoint(endpoint ->
-                endpoint.providerConfigurationCustomizer(metadata -> metadata.claims(this::describeCapabilities))));
+                endpoint.providerConfigurationCustomizer(metadata -> metadata.claims(WebProtocol::describeCapabilities)
+                        .claim("scopes_supported", catalog.advertisedScopes()))));
         server.tokenEndpoint(
                 endpoint -> endpoint.authenticationProviders(providers -> providers.replaceAll(this::wrapExchange)));
         server.tokenRevocationEndpoint(endpoint -> endpoint.authenticationProviders(providers ->
@@ -75,9 +80,8 @@ final class WebProtocol {
                         : provider)));
     }
 
-    private void describeCapabilities(Map<String, Object> claims) {
+    private static void describeCapabilities(Map<String, Object> claims) {
         claims.put("grant_types_supported", List.of("authorization_code", "refresh_token"));
-        claims.put("scopes_supported", catalog.advertisedScopes());
         claims.put("token_endpoint_auth_methods_supported", List.of("client_secret_basic", "none"));
         for (String endpoint : List.of("introspection", "revocation")) {
             claims.put(endpoint + "_endpoint_auth_methods_supported", List.of("client_secret_basic"));
@@ -253,6 +257,7 @@ final class WebProtocol {
             families.consume(current.authorizationId(), digest);
             families.retainPreviousAccess(previous, registration, authorizations);
             families.clearExpiredAccess(current.authorizationId(), now);
+            audit.record("token.refreshed", null, current.accountId(), registration.getId(), null);
             return result;
         }
 

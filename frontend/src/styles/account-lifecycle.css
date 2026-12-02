@@ -1,0 +1,126 @@
+.account-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.account-search {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-block: var(--space-xs) var(--space-sm);
+}
+
+.account-search > div {
+  flex: 1 1 min(100%, 12rem);
+}
+
+.account-search .flow-label {
+  display: block;
+  margin-block-end: var(--space-2xs);
+}
+
+.account-search .flow-button {
+  margin: 0;
+}
+
+.account-split {
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.8fr) minmax(0, 1.2fr);
+  gap: var(--space-md);
+  margin-block-start: var(--space-md);
+}
+
+.account-split h2,
+.account-detail h3 {
+  margin: 0 0 var(--space-2xs);
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.account-detail-region {
+  min-width: 0;
+  padding: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.account-lines {
+  list-style: none;
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+}
+
+.account-candidate {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-xs);
+  gap: var(--space-xs);
+  border: 0;
+  border-block-start: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.account-candidate:hover,
+.account-candidate[aria-pressed=true] {
+  background: var(--color-muted-surface);
+}
+
+.account-candidate span {
+  flex: 0 0 auto;
+}
+
+.account-detail-header,
+.account-detail-fields {
+  margin-block-end: var(--space-sm);
+}
+
+.account-detail-actions {
+  justify-content: flex-start;
+}
+
+.account-applications {
+  margin-block-start: var(--space-md);
+}
+
+.account-app-row,
+.account-operation-row {
+  padding-block: var(--space-xs);
+  border-block-start: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.account-operation-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.account-transfer {
+  margin-block-start: var(--space-xs);
+  padding: var(--space-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-muted-surface);
+}
+
+.transfer-app {
+  font-weight: 650;
+}
+
+@media (width <= 46rem) {
+  .account-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -62,7 +62,7 @@ async function copySecret() {
   <dialog ref="dialog" class="developer-dialog" aria-labelledby="portal-dialog-title" @cancel.prevent="dismiss">
     <template v-if="state?.type === 'confirm'">
       <h2 id="portal-dialog-title">{{ state.title }}</h2>
-      <p class="developer-dialog-app">{{ state.name }}</p>
+      <p v-if="state.name" class="developer-dialog-app">{{ state.name }}</p>
       <p>{{ state.detail }}</p>
       <div v-if="issue" class="flow-message" data-tone="error" role="alert">
         {{ issueText ?? copy.errors[issue] }}

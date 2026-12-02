@@ -1,6 +1,5 @@
 package io.github.oatelauser.jauthhub;
 
-import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,10 +9,12 @@ class ManagedApplicationActions {
 
     private final ManagedClientStore clients;
     private final JdbcTemplate jdbc;
+    private final SecurityAudit audit;
 
-    ManagedApplicationActions(ManagedClientStore clients, JdbcTemplate jdbc) {
+    ManagedApplicationActions(ManagedClientStore clients, JdbcTemplate jdbc, SecurityAudit audit) {
         this.clients = clients;
         this.jdbc = jdbc;
+        this.audit = audit;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -70,9 +71,6 @@ class ManagedApplicationActions {
     }
 
     private void audit(String event, String actor, String clientId) {
-        jdbc.update("""
-                insert into jauth_security_audit (event_id, event_type, actor_account_id, registered_client_id)
-                values (?, ?, ?, ?)
-                """, UUID.randomUUID().toString(), event, actor, clientId);
+        audit.record(event, actor, null, clientId, null);
     }
 }

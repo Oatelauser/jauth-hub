@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { ElButton } from 'element-plus/es/components/button/index.mjs'
 import { changeAccountPassword, getPasswordSettings } from '../api/recovery'
+import { accountLifecycleMessages } from '../locales/accountLifecycle'
 import { messages } from '../locales/messages'
 import { recoveryMessages } from '../locales/recovery'
 import NewPasswordFields from './NewPasswordFields.vue'
@@ -70,6 +71,9 @@ onMounted(loadSettings)
           </div>
         </form>
       </template>
+      <a class="flow-link account-deletion-link" href="/account/deletion">
+        {{ accountLifecycleMessages['zh-CN'].self.request }}
+      </a>
     </template>
     <template v-else-if="settings?.issue === 'unauthorized'">
       <p class="flow-message" data-tone="error" role="alert">{{ recovery.errors.unauthorized }}</p>
@@ -94,5 +98,9 @@ onMounted(loadSettings)
 
 .current-password {
   margin-block-end: var(--space-xs);
+}
+
+.account-deletion-link {
+  margin-block-start: var(--space-md);
 }
 </style>

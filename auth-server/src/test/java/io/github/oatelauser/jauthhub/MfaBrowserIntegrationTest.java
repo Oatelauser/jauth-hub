@@ -41,6 +41,8 @@ class MfaBrowserIntegrationTest {
     private static final String RECOVERY = "/api/session/password-recovery";
     private static final String SECURITY = "/api/account/security";
     private static final String ADMIN_ACCOUNTS = "/api/admin/accounts/";
+    private static final String DELETION = "/api/account/deletion";
+    private static final String AUDIT = "/api/admin/audit";
     private static final String BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final int SYMBOL_BITS = 5;
     private static final int STEP_SECONDS = 30;
@@ -183,6 +185,49 @@ class MfaBrowserIntegrationTest {
                     .containsEntry("status", "changed");
             assertThat(get(current, SECURITY).statusCode()).isEqualTo(401);
             assertThat(get(second, SECURITY).statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void memberAppliesThenAdministratorRevokesAndCompletesDeletion() throws Exception {
+        try (var admin = browser();
+                var user = browser()) {
+            assertThat(get(user, DELETION).statusCode()).isEqualTo(401);
+            assertThat(location(login(user, USER))).isEqualTo(LOGGED_IN);
+            assertThat(get(user, AUDIT).statusCode()).isEqualTo(403);
+            assertThat(providerJson(user, DELETION, "POST", Map.of("confirmed", false))
+                            .statusCode())
+                    .isEqualTo(400);
+            assertThat(json(providerJson(user, DELETION, "POST", Map.of("confirmed", true)))
+                            .get("data")
+                            .toString())
+                    .contains("REQUESTED");
+            assertThat(get(user, SECURITY).statusCode()).isEqualTo(200);
+
+            assertThat(location(login(admin, ADMIN))).isEqualTo("/auth/mfa/setup");
+            String interaction = (String) json(get(admin, MFA)).get(INTERACTION_ID);
+            enroll(admin, interaction);
+            assertThat(location(submit(admin, MFA + "/complete", Map.of(INTERACTION_ID, interaction))))
+                    .isEqualTo(LOGGED_IN);
+            String id = app.getBean(JdbcTemplate.class)
+                    .queryForObject("select id from jauth_local_account where username = ?", String.class, USER);
+            assertThat(get(admin, "/api/admin/accounts?deletionState=REQUESTED").body())
+                    .contains(id);
+            String target = ADMIN_ACCOUNTS + id;
+            assertThat(providerJson(admin, target + "/deletion/begin", "POST", Map.of("confirmed", true))
+                            .statusCode())
+                    .isEqualTo(200);
+            assertThat(get(user, SECURITY).statusCode()).isEqualTo(401);
+            assertThat(providerJson(admin, target + "/enable", "POST", Map.of("confirmed", true))
+                            .statusCode())
+                    .isEqualTo(409);
+            assertThat(providerJson(admin, target + "/deletion/complete", "POST", Map.of("confirmed", true))
+                            .statusCode())
+                    .isEqualTo(200);
+            assertThat(get(admin, target).body()).contains(id, "COMPLETED").doesNotContain(USER);
+            assertThat(get(admin, AUDIT + "?targetAccountId=" + id).body())
+                    .contains("account.deletion_requested", "account.deletion_started", "account.deleted");
+            assertThat(get(admin, AUDIT + "?cursor=invalid").statusCode()).isEqualTo(400);
         }
     }
 

@@ -13,10 +13,12 @@ import {
 } from '../api/authorization'
 import { getDeveloperContext } from '../api/developer'
 import { adminMessages } from '../locales/admin'
+import { accountLifecycleMessages } from '../locales/accountLifecycle'
 import { developerMessages } from '../locales/developer'
 import { formatProviderName, messages } from '../locales/messages'
 import { providerMessages } from '../locales/providers'
 import { recoveryMessages } from '../locales/recovery'
+import { auditMessages } from '../locales/securityAudit'
 import ConfirmAccountAction from './ConfirmAccountAction.vue'
 import MfaSettingsPanel from './MfaSettingsPanel.vue'
 import PortalReloginButton from './PortalReloginButton.vue'
@@ -204,6 +206,8 @@ onMounted(loadConnections)
         <a v-if="adminAccess" class="flow-link" href="/admin/catalog">{{ adminMessages['zh-CN'].title }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/providers">{{ providerMessages['zh-CN'].title }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/recovery">{{ recovery.admin.title }}</a>
+        <a v-if="adminAccess" class="flow-link" href="/admin/accounts">{{ accountLifecycleMessages['zh-CN'].admin.title }}</a>
+        <a v-if="adminAccess" class="flow-link" href="/admin/audit">{{ auditMessages['zh-CN'].title }}</a>
       </nav>
       <section class="connection-session" aria-labelledby="sessions-title">
         <h2 id="sessions-title">{{ sessionsCopy.title }}</h2>

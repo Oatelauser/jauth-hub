@@ -44,7 +44,11 @@ class DeveloperAccess {
     @Transactional(rollbackFor = Exception.class)
     public boolean setDeveloper(String actor, String target, boolean enabled) {
         lockAdministrator(actor);
-        return jdbc.update("update jauth_local_account set is_developer = ? where id = ?", enabled, target) > 0;
+        return jdbc.update(
+                        "update jauth_local_account set is_developer = ? where id = ? and deleted_at is null",
+                        enabled,
+                        target)
+                > 0;
     }
 
     private boolean eligible(Account account) {

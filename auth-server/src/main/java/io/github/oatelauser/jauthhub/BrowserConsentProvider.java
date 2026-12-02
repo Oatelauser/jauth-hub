@@ -32,6 +32,7 @@ final class BrowserConsentProvider implements AuthenticationProvider {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final AuthorizationAccountGuard accountGuard;
+    private final SecurityAudit audit;
 
     BrowserConsentProvider(
             AuthenticationProvider delegate,
@@ -39,13 +40,15 @@ final class BrowserConsentProvider implements AuthenticationProvider {
             RegisteredClientRepository clients,
             JdbcTemplate jdbc,
             PlatformTransactionManager transactionManager,
-            AuthorizationAccountGuard accountGuard) {
+            AuthorizationAccountGuard accountGuard,
+            SecurityAudit audit) {
         this.delegate = delegate;
         this.authorizations = authorizations;
         this.clients = clients;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
         this.accountGuard = accountGuard;
+        this.audit = audit;
     }
 
     @Override
@@ -103,7 +106,9 @@ final class BrowserConsentProvider implements AuthenticationProvider {
         }
         OAuth2AuthorizationCodeRequestAuthenticationToken result =
                 (OAuth2AuthorizationCodeRequestAuthenticationToken) delegate.authenticate(consent);
-        return new Decision(limitIssuedScopes(pending, principal, result, approved), null);
+        var issued = limitIssuedScopes(pending, principal, result, approved);
+        audit.record("app.authorized", principal.getName(), principal.getName(), client.getId(), null);
+        return new Decision(issued, null);
     }
 
     private Authentication limitIssuedScopes(
