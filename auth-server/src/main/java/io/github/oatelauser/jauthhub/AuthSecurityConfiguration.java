@@ -3,46 +3,131 @@ package io.github.oatelauser.jauthhub;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
+import jakarta.servlet.DispatcherType;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationConsentAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration(proxyBeanMethods = false)
 class AuthSecurityConfiguration {
 
     @Bean
     @Order(1)
-    SecurityFilterChain protocolSecurity(HttpSecurity http) throws Exception {
+    SecurityFilterChain protocolSecurity(
+            HttpSecurity http,
+            AuthServerProperties properties,
+            WebProtocol webProtocol,
+            OAuth2AuthorizationService authorizations,
+            RegisteredClientRepository clients,
+            JdbcTemplate jdbc,
+            PlatformTransactionManager transactionManager)
+            throws Exception {
         http.oauth2AuthorizationServer(server -> {
             server.oidc(Customizer.withDefaults());
             http.securityMatcher(server.getEndpointsMatcher());
+            server.authorizationEndpoint(
+                    endpoint -> endpoint.consentPage(properties.issuer() + BrowserAuthorizationJourney.CONSENT_PATH)
+                            .authenticationProviders(providers -> installConsentProvider(
+                                    providers, authorizations, clients, jdbc, transactionManager)));
+            webProtocol.configure(server);
         });
+        http.exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
+                (request, response, exception) -> BrowserAuthorizationJourney.requireLogin(request, response),
+                BrowserAuthorizationJourney.matcher(HttpMethod.GET)));
+        http.requestCache(AbstractHttpConfigurer::disable);
+        http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)));
         http.authorizeHttpRequests(requests -> requests.anyRequest().authenticated());
+        http.csrf(csrf -> csrf.withObjectPostProcessor(new ObjectPostProcessor<CsrfFilter>() {
+            @Override
+            public <O extends CsrfFilter> O postProcess(O filter) {
+                // The protocol configuration excludes machine endpoints. Consent is a browser form.
+                filter.setRequireCsrfProtectionMatcher(BrowserAuthorizationJourney.matcher(HttpMethod.POST));
+                return filter;
+            }
+        }));
+        http.addFilterAfter(new BrowserAuthorizationFilter(properties), CsrfFilter.class);
+        http.addFilterAfter(new BrowserSessionLifetimeFilter(), SecurityContextHolderFilter.class);
         return http.build();
     }
 
     @Bean
     @Order(2)
     SecurityFilterChain applicationSecurity(HttpSecurity http) throws Exception {
-        http.authorizeHttpRequests(requests -> requests.requestMatchers(
-                        HttpMethod.GET, "/actuator/health/liveness", "/actuator/health/readiness")
+        http.authorizeHttpRequests(requests -> requests.dispatcherTypeMatchers(DispatcherType.ERROR)
                 .permitAll()
+                .requestMatchers(
+                        HttpMethod.GET, "/actuator/health/liveness", "/actuator/health/readiness", "/api/session/csrf")
+                .permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/session/login")
+                .permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/authorization/consent")
+                .authenticated()
                 .anyRequest()
                 .denyAll());
         http.requestCache(AbstractHttpConfigurer::disable);
+        http.addFilterAfter(new BrowserSessionLifetimeFilter(), SecurityContextHolderFilter.class);
+        http.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint((request, response, exception) -> {
+            var consent =
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/authorization/consent");
+            HttpStatus status = consent.matches(request) ? HttpStatus.UNAUTHORIZED : HttpStatus.FORBIDDEN;
+            new HttpStatusEntryPoint(status).commence(request, response, exception);
+        }));
+        http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)));
+        http.formLogin(form -> form.loginPage(BrowserAuthorizationJourney.LOGIN_PATH)
+                .loginProcessingUrl("/api/session/login")
+                .successHandler((request, response, authentication) ->
+                        BrowserAuthorizationJourney.finishLogin(request, response))
+                .failureHandler((request, response, exception) ->
+                        BrowserAuthorizationJourney.redirect(response, BrowserAuthorizationJourney.Page.ERROR)));
         return http.build();
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder(12);
+    }
+
+    @Bean
+    AuthenticationProvider localAccountAuthenticationProvider(
+            LocalAccountServiceImpl accounts, PasswordEncoder encoder) {
+        return new LocalAccountAuthenticationProvider(accounts, encoder);
+    }
+
+    private static void installConsentProvider(
+            List<AuthenticationProvider> providers,
+            OAuth2AuthorizationService authorizations,
+            RegisteredClientRepository clients,
+            JdbcTemplate jdbc,
+            PlatformTransactionManager transactionManager) {
+        providers.replaceAll(provider -> provider instanceof OAuth2AuthorizationConsentAuthenticationProvider
+                ? new BrowserConsentProvider(provider, authorizations, clients, jdbc, transactionManager)
+                : provider);
     }
 
     @Bean
@@ -72,26 +157,5 @@ class AuthSecurityConfiguration {
         serializer.setUseHttpOnlyCookie(true);
         serializer.setSameSite("Lax");
         return serializer;
-    }
-
-    @Bean
-    RegisteredClientRepository registeredClients() {
-        // Leave enrollment closed until client registration and policy storage are implemented.
-        return new RegisteredClientRepository() {
-            @Override
-            public void save(RegisteredClient client) {
-                throw new UnsupportedOperationException("OAuth client registration is closed");
-            }
-
-            @Override
-            public RegisteredClient findById(String id) {
-                return null;
-            }
-
-            @Override
-            public RegisteredClient findByClientId(String clientId) {
-                return null;
-            }
-        };
     }
 }

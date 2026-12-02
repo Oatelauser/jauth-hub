@@ -16,6 +16,7 @@
 
   <modules>
     <module>auth-server</module>
+    <module>example-web</module>
   </modules>
 
   <properties>

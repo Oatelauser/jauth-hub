@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>我的业务资料 · JAuth Hub</title>
+  <link rel="stylesheet" th:href="@{/example.css}">
+</head>
+<body>
+  <main>
+    <h1>我的业务资料</h1>
+    <p role="status" th:if="${apiReady}">已通过受保护 API 读取当前账号。</p>
+    <p class="notice" role="status" th:unless="${apiReady}">业务资料暂不可用。你可以刷新页面，或退出后重新授权。</p>
+    <dl th:if="${apiReady}">
+      <dt>账号标识</dt>
+      <dd th:text="${subject}"></dd>
+    </dl>
+    <form method="post" th:action="@{/logout}">
+      <button class="button" type="submit">退出示例网站</button>
+    </form>
+  </main>
+</body>
+</html>

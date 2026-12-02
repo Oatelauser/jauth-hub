@@ -1,0 +1,36 @@
+server:
+  address: 127.0.0.1
+  port: 8081
+  forward-headers-strategy: none
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        name: JAUTH_EXAMPLE_SESSION
+        http-only: true
+        same-site: lax
+
+example:
+  auth-issuer: ${EXAMPLE_AUTH_ISSUER:http://localhost:5173}
+  api-origin: ${EXAMPLE_API_ORIGIN:http://127.0.0.1:8081}
+  api-audience: ${EXAMPLE_API_AUDIENCE:example-api}
+  api-client-secret: ${EXAMPLE_API_CLIENT_SECRET:}
+
+spring:
+  application:
+    name: jauth-example-web
+  security:
+    oauth2:
+      client:
+        provider:
+          jauth:
+            issuer-uri: ${example.auth-issuer}
+        registration:
+          jauth:
+            provider: jauth
+            client-id: example-web
+            client-secret: ${EXAMPLE_WEB_CLIENT_SECRET:}
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: authorization_code
+            redirect-uri: ${EXAMPLE_WEB_REDIRECT_URI:http://localhost:8081/login/oauth2/code/jauth}
+            scope: openid,example.read

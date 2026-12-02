@@ -12,13 +12,17 @@
     --color-text: #202e29;
     --color-muted: #536158;
     --color-border: #dcded4;
+    --color-control-border: #b9c3b9;
     --color-action: #173f35;
     --color-action-hover: #245345;
     --color-focus: #497d70;
     --color-warning: #795426;
     --color-error: #8d392e;
+    --color-error-surface: #f8eeea;
     --page-width: 1240px;
     --content-width: 1060px;
+    --consent-width: 34rem;
+    --control-height: 2.75rem;
     --viewport-gutter: clamp(1rem, 4.7vw, 4rem);
     --radius-panel: 1.25rem;
     --radius-control: 0.55rem;
@@ -37,5 +41,10 @@
 
   body {
     margin: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
   }
 }

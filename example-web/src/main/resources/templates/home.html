@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>接入示例 · JAuth Hub</title>
+  <link rel="stylesheet" th:href="@{/example.css}">
+</head>
+<body>
+  <main>
+    <h1>业务系统接入示例</h1>
+    <p>通过 JAuth Hub 登录，授权后即可读取示例业务资料。</p>
+    <p class="notice" role="status" th:if="${loginFailed}">登录未完成。你可以重新发起登录。</p>
+    <a class="button" th:href="@{/oauth2/authorization/jauth}">使用 JAuth Hub 登录</a>
+  </main>
+</body>
+</html>

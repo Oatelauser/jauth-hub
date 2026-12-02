@@ -2,7 +2,7 @@
 
 JAuth Hub 是面向 Web 应用的独立 OAuth 2.1 / OIDC 认证中心，使用 Java 25、Spring Boot 和独立的 Vue 前端。
 
-当前开发基线提供 OIDC 发现、公钥集、服务就绪状态及数据库迁移。登录入口已连接后端就绪检查。用户登录、业务应用注册与授权在下一张开发票联调。[开发基线](https://github.com/Oatelauser/jauth-hub/issues/13) · [首版技术契约](docs/planning/technical-implementation-contract.md)
+当前版本提供真实的本地账号登录、授权同意、OIDC 公钥和发现、不透明访问令牌与受众校验。示例工作台使用服务端会话接入。[运行完整示例](example-web/README.md) · [首版技术契约](docs/planning/technical-implementation-contract.md)
 
 ## 本地运行
 
@@ -21,7 +21,7 @@ npm ci
 npm run dev
 ```
 
-打开 `http://localhost:5173/login`。页面使用同源请求访问后端，Vite 将健康检查与协议路径代理到本机 8080。也可以直接请求以下端点检查配置。
+打开 `http://localhost:5173/login`。页面使用同源请求访问后端，Vite 将健康检查与协议路径代理到本机 8080。普通账号和示例客户端由部署方显式配置。也可以直接请求以下端点检查配置。
 
 ```sh
 curl -fsS http://localhost:5173/actuator/health/readiness
