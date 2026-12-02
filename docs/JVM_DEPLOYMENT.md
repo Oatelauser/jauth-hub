@@ -71,3 +71,9 @@ java -jar "jauth-hub-$version.jar"
 ```
 
 持久化数据和签名材料需要一起备份。例行升级在维护窗口部署经过验收的产物，并在切换流量前核对就绪端点及发行者信息。[版本发布流程](RELEASE_PROCESS.md)
+
+## 健康检查与指标
+
+负载均衡器使用 `/actuator/health/readiness` 判断实例是否接流量。持续失败时检查数据库、签名密钥和已配置的 Redis。用 `/actuator/health/liveness` 监测进程是否存活，避免数据库暂时故障触发所有实例同时重启。
+
+部署方可设置 `JAUTH_JMX_METRICS=true`，用同机、具备权限的 JVM 管理客户端查看 `org.springframework.boot` 下的 `Metrics` 和 `Health`。可先观察 `jvm.memory.used`、`hikaricp.connections.pending` 和 `http.server.requests`。生产告警按实测基线设置，并关注就绪实例数、数据库连接等待和 HTTP 5xx 持续上升。

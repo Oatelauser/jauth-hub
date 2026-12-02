@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import javax.management.MBeanServer;
+import javax.management.ObjectName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,6 +48,16 @@ class AuthServerIntegrationTest {
 
     @TempDir
     private Path dataDir;
+
+    @Test
+    void exposesMetricsOverLocalJmxWhenEnabled() throws Exception {
+        try (var http = HttpClient.newHttpClient();
+                var server = start("--JAUTH_JMX_METRICS=true")) {
+            var name = new ObjectName("org.springframework.boot:type=Endpoint,name=Metrics,*");
+            assertThat(server.getBean(MBeanServer.class).queryNames(name, null)).hasSize(1);
+            assertThat(get(http, server, "/actuator/metrics").statusCode()).isEqualTo(403);
+        }
+    }
 
     @Test
     void publishesConfiguredDiscoveryAndStablePublicKeyAndRestoresSessionsAfterRestart() throws Exception {

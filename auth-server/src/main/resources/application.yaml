@@ -19,6 +19,8 @@ logging:
 spring:
   application:
     name: jauth-hub
+  jmx:
+    enabled: ${JAUTH_JMX_METRICS:false}
   datasource:
     url: ${JAUTH_DB_URL:jdbc:h2:file:${jauth.data-dir}/jauth}
     username: ${JAUTH_DB_USERNAME:sa}
@@ -40,6 +42,9 @@ spring:
 
 management:
   endpoints:
+    jmx:
+      exposure:
+        include: health,metrics
     web:
       exposure:
         include: health
