@@ -6,6 +6,18 @@ JAuth Hub 是面向 Web 应用的独立 OAuth 2.1 / OIDC 认证中心，使用 J
 
 在「开发者中心」可登记自己的机密或公开 Web 应用。管理员通过「接入管理」维护开发者准入、目标 API 和可用权限。[应用登记说明](docs/MANAGED_CLIENTS.md)
 
+## 工程模块
+
+| 模块 | 职责 |
+| --- | --- |
+| `auth-core` | 纯 Java 账号目录接口、身份与凭据规则、OAuth 客户端输入校验。 |
+| `auth-jdbc` | 默认账号目录、应用和权限数据、授权及令牌族存储，以及 H2 与 PostgreSQL 迁移。 |
+| `auth-spring` | OAuth/OIDC 端点、安全链、浏览器会话、第三方登录和产品用例编排。 |
+| `auth-server` | 独立运行的启动入口、部署配置与集成验证。 |
+| `example-web` | 通过 OAuth/OIDC 接入的示例应用。 |
+
+`auth-server` 依赖 `auth-spring`，后者使用 `auth-core` 和 `auth-jdbc`。认证模块一起打入一个可执行 JAR，在一个 JVM 内运行。Vue 前端独立构建，可由同域入口托管。
+
 ## 本地运行
 
 准备 Java 25 和满足 [前端引擎要求](frontend/package.json) 的 Node.js。从仓库根目录启动后端。
@@ -44,6 +56,8 @@ curl -fsS http://localhost:5173/oauth2/jwks
 | `JAUTH_DEV_BACKEND` | 开发时可覆盖的 Vite 后端地址，默认 `http://127.0.0.1:8080`。 |
 
 使用 `npm run build` 构建独立静态包。将 `frontend/dist` 发布到 HTTPS 入口，参考 [Nginx 路由示例](deploy/nginx/jauth-locations.conf) 将标准端点、上游回调和 API 代理给 JVM。H2 文件库适用于单实例，共享数据库部署使用 PostgreSQL。数据库密码和签名私钥放在工作区之外，备份密钥时同步保护访问权限。
+
+浏览器会话默认使用 JDBC。按需通过 `JAUTH_SESSION_STORE=redis` 和 `JAUTH_REDIS_URL` 选择 Redis。[会话存储配置](docs/SESSION_STORAGE.md)
 
 ## 构建验证
 

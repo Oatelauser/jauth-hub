@@ -86,7 +86,9 @@ class AccountRecoveryIntegrationTest {
             var recovery = node.getBean(AccountRecovery.class);
             var browserSession = browserSession(accountId, false, 0);
             var oldProof = UsernamePasswordAuthenticationToken.authenticated(
-                    new LocalAccountServiceImpl(jdbc).loadUserByUsername(ACCOUNT_NAME), null, List.of());
+                    new LocalAccountServiceImpl(new JdbcAccountDirectory(jdbc)).loadUserByUsername(ACCOUNT_NAME),
+                    null,
+                    List.of());
             assertThat(recovery.changePassword(browserSession, originalPassword, "short"))
                     .isEqualTo(INVALID_PASSWORD);
             assertThat(recovery.changePassword(browserSession, replacementPassword, replacementPassword))
@@ -365,7 +367,8 @@ class AccountRecoveryIntegrationTest {
 
     private static void assertRejectedPasswordProof(JdbcTemplate jdbc, UsernamePasswordAuthenticationToken oldProof) {
         var flow = new MfaBrowserFlow(
-                new BrowserAccountSessions(jdbc, mock(BrowserSessionPolicy.class)), mock(MfaCredentials.class));
+                new BrowserAccountSessions(new JdbcAccountDirectory(jdbc), mock(BrowserSessionPolicy.class)),
+                mock(MfaCredentials.class));
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
         flow.passwordSucceeded(request, response, oldProof, false);

@@ -1,6 +1,7 @@
 package io.github.oatelauser.jauthhub;
 
 import jakarta.annotation.PostConstruct;
+import java.net.URI;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -9,12 +10,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-@Component
 class ManagedClientStore {
 
     private static final int MAX_REDIRECTS = 20;
@@ -38,13 +36,13 @@ class ManagedClientStore {
             DeveloperAccess access,
             ResourceScopeCatalog catalog,
             ManagedClientCredentials credentials,
-            AuthServerProperties properties,
-            @Value("${jauth.developer.app-quota:20}") int ownerQuota) {
+            boolean allowLoopback,
+            int ownerQuota) {
         this.jdbc = jdbc;
         this.access = access;
         this.catalog = catalog;
         this.credentials = credentials;
-        this.allowLoopback = !properties.usesHttps();
+        this.allowLoopback = allowLoopback;
         this.ownerQuota = ownerQuota;
     }
 
@@ -276,7 +274,7 @@ class ManagedClientStore {
         jdbc.batchUpdate(
                 "insert into jauth_oauth_redirect (client_id, redirect_uri, browser_origin) values (?, ?, ?)",
                 details.redirectUris().stream()
-                        .map(uri -> new Object[] {id, uri, PublicEndpointCors.originOfRedirect(uri)})
+                        .map(uri -> new Object[] {id, uri, ManagedOauthInput.originOf(URI.create(uri))})
                         .toList());
         jdbc.batchUpdate(
                 "insert into jauth_oauth_client_scope (client_id, scope_id) values (?, ?)",

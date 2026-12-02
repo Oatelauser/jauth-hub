@@ -38,18 +38,12 @@ final class AuthorizationAccountGuard {
                         Long.class,
                         local.getName())
                 .stream()
-                .anyMatch(version -> BrowserAccountSessions.matchesVersion(local.getDetails(), version));
+                .anyMatch(version -> AccountSecurityVersion.matches(local.getDetails(), version));
     }
 
     boolean lockSavedGrant(OAuth2Authorization authorization) {
         Object saved = authorization.getAttribute(Principal.class.getName());
         return saved instanceof Authentication authentication && lockCurrent(authentication);
-    }
-
-    static boolean matchesGrantVersion(OAuth2Authorization authorization, long version) {
-        Object saved = authorization.getAttribute(Principal.class.getName());
-        return saved instanceof Authentication authentication
-                && BrowserAccountSessions.matchesVersion(authentication.getDetails(), version);
     }
 
     AuthenticationProvider protectAuthorizationRequest(AuthenticationProvider delegate) {

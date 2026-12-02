@@ -4,7 +4,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,8 +17,6 @@ final class PublicEndpointCors implements CorsConfigurationSource {
 
     private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]");
     private static final int MAX_ORIGIN_LENGTH = 512;
-    private static final int HTTPS_PORT = 443;
-    private static final int HTTP_PORT = 80;
     private final JdbcTemplate jdbc;
     private final AuthorizationServerSettings settings;
 
@@ -65,7 +62,8 @@ final class PublicEndpointCors implements CorsConfigurationSource {
                 join jauth_oauth_client c on c.id = r.client_id
                 where r.browser_origin = ? and c.enabled = true and c.client_kind = 'PUBLIC'
                 fetch first 1 rows only
-                """, String.class, originOf(parsed)).isEmpty();
+                """, String.class, ManagedOauthInput.originOf(parsed))
+                .isEmpty();
     }
 
     private static URI parseOrigin(String supplied) {
@@ -89,16 +87,5 @@ final class PublicEndpointCors implements CorsConfigurationSource {
         } catch (IllegalArgumentException ex) {
             return null;
         }
-    }
-
-    static String originOfRedirect(String redirect) {
-        return originOf(URI.create(redirect));
-    }
-
-    private static String originOf(URI uri) {
-        int defaultPort = "https".equals(uri.getScheme()) ? HTTPS_PORT : HTTP_PORT;
-        int port = uri.getPort();
-        String origin = uri.getScheme() + "://" + uri.getHost().toLowerCase(Locale.ROOT);
-        return port < 0 || port == defaultPort ? origin : origin + ":" + port;
     }
 }

@@ -30,7 +30,7 @@ final class MfaBrowserFlow {
     void passwordSucceeded(
             HttpServletRequest request, HttpServletResponse response, Authentication authentication, boolean remember) {
         // A password verified before a revocation cannot start MFA or a session at the new account version.
-        BrowserAccountSessions.Account account = null;
+        AccountDirectory.Account account = null;
         if (authentication.getPrincipal() instanceof LocalAccountServiceImpl.Credential credential) {
             account = accounts.activeAccount(credential.getUsername())
                     .filter(current -> current.version() == credential.version())
@@ -42,7 +42,7 @@ final class MfaBrowserFlow {
     void primarySucceeded(
             HttpServletRequest request,
             HttpServletResponse response,
-            BrowserAccountSessions.Account account,
+            AccountDirectory.Account account,
             boolean remember) {
         accounts.clear(request, response);
         discard(request);
@@ -66,8 +66,7 @@ final class MfaBrowserFlow {
 
     boolean startSettings(HttpServletRequest request, Authentication authentication) {
         return accounts.activeAccount(authentication.getName())
-                .filter(account ->
-                        BrowserAccountSessions.matchesVersion(authentication.getDetails(), account.version()))
+                .filter(account -> AccountSecurityVersion.matches(authentication.getDetails(), account.version()))
                 .filter(account -> !credentials.enrolled(account.id()))
                 .map(account -> {
                     begin(request, account, Stage.SETTINGS_SETUP, false, SETTINGS_LIFETIME);
@@ -159,7 +158,7 @@ final class MfaBrowserFlow {
         }
     }
 
-    private Optional<BrowserAccountSessions.Account> currentAccount(HttpServletRequest request, Interaction flow) {
+    private Optional<AccountDirectory.Account> currentAccount(HttpServletRequest request, Interaction flow) {
         String signedInId = accounts.currentId(request);
         if (flow.settings() ? !flow.accountId().equals(signedInId) : signedInId != null) {
             return Optional.empty();
@@ -171,7 +170,7 @@ final class MfaBrowserFlow {
     private void finishLogin(
             HttpServletRequest request,
             HttpServletResponse response,
-            BrowserAccountSessions.Account account,
+            AccountDirectory.Account account,
             boolean remember) {
         accounts.establish(request, response, account, remember);
         BrowserAuthorizationJourney.finishLogin(request, response);
@@ -179,7 +178,7 @@ final class MfaBrowserFlow {
 
     private static void begin(
             HttpServletRequest request,
-            BrowserAccountSessions.Account account,
+            AccountDirectory.Account account,
             Stage stage,
             boolean remember,
             Duration lifetime) {

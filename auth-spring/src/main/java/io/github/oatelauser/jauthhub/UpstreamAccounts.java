@@ -32,7 +32,7 @@ class UpstreamAccounts {
         this.emailTrust = emailTrust;
     }
 
-    Optional<BrowserAccountSessions.Account> findLocalAccount(UpstreamIdentity identity) {
+    Optional<AccountDirectory.Account> findLocalAccount(UpstreamIdentity identity) {
         return jdbc
                 .query(
                         """
@@ -42,7 +42,7 @@ class UpstreamAccounts {
                         where i.provider_id = ? and i.issuer = ? and i.subject = ?
                         """,
                         (row, index) -> new AccountState(
-                                new BrowserAccountSessions.Account(
+                                new AccountDirectory.Account(
                                         row.getString("id"), row.getString("username"),
                                         row.getBoolean("is_admin"), row.getLong("security_version")),
                                 row.getBoolean("enabled")),
@@ -107,7 +107,7 @@ class UpstreamAccounts {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public BrowserAccountSessions.Account create(UpstreamIdentity identity, String username, long providerVersion) {
+    public AccountDirectory.Account create(UpstreamIdentity identity, String username, long providerVersion) {
         requireProviderLocked(identity, providerVersion);
         enforceSignupPolicy(identity);
         if (!AccountFields.validUsername(username)) {
@@ -124,7 +124,7 @@ class UpstreamAccounts {
             throw new AccountException(Reason.CONFLICT);
         }
         insertIdentity(id, identity);
-        return new BrowserAccountSessions.Account(id, username, false, 0);
+        return new AccountDirectory.Account(id, username, false, 0);
     }
 
     private void requireProviderLocked(UpstreamIdentity identity, long version) {
@@ -234,8 +234,8 @@ class UpstreamAccounts {
         }
     }
 
-    private record AccountState(BrowserAccountSessions.Account account, boolean enabled) {
-        BrowserAccountSessions.Account enabledAccount() {
+    private record AccountState(AccountDirectory.Account account, boolean enabled) {
+        AccountDirectory.Account enabledAccount() {
             if (!enabled) {
                 throw new AccountException(Reason.ACCOUNT_DISABLED);
             }

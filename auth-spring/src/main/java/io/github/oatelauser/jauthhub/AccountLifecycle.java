@@ -246,7 +246,7 @@ class AccountLifecycle {
     private static boolean matchesSession(Authentication current, AccountLifecycleStore.AccountRecord account) {
         return account != null
                 && account.view().enabled()
-                && BrowserAccountSessions.matchesVersion(current.getDetails(), account.version());
+                && AccountSecurityVersion.matches(current.getDetails(), account.version());
     }
 
     private static boolean validIdentifier(String id) {

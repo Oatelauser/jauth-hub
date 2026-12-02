@@ -10,6 +10,8 @@ final class ManagedOauthInput {
     private static final int NAME_MAX = 120;
     private static final int DESCRIPTION_MAX = 500;
     private static final int URI_MAX = 2048;
+    private static final int HTTPS_PORT = 443;
+    private static final int HTTP_PORT = 80;
     private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]");
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}");
 
@@ -48,6 +50,13 @@ final class ManagedOauthInput {
         } catch (IllegalArgumentException invalid) {
             throw invalidRedirect();
         }
+    }
+
+    static String originOf(URI uri) {
+        int defaultPort = "https".equals(uri.getScheme()) ? HTTPS_PORT : HTTP_PORT;
+        int port = uri.getPort();
+        String origin = uri.getScheme() + "://" + uri.getHost().toLowerCase(Locale.ROOT);
+        return port < 0 || port == defaultPort ? origin : origin + ":" + port;
     }
 
     private static boolean validRedirect(URI uri, boolean allowLoopback) {

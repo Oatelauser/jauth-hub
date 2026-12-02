@@ -383,7 +383,7 @@ class AccountLifecycleIntegrationTest {
         var properties = new AuthServerProperties(URI.create("http://localhost:5173"), directory, "");
         var credentials = new ManagedClientCredentials(jdbc, new BCryptPasswordEncoder(BCRYPT_TEST_COST), "24h");
         var catalog = new ResourceScopeCatalog(jdbc, access, credentials);
-        return new ManagedClientStore(jdbc, access, catalog, credentials, properties, APP_QUOTA);
+        return new ManagedClientStore(jdbc, access, catalog, credentials, !properties.usesHttps(), APP_QUOTA);
     }
 
     private static FluentConfiguration flyway(DriverManagerDataSource source, String kind) {

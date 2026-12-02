@@ -1,11 +1,13 @@
 package io.github.oatelauser.jauthhub;
 
+import java.security.Principal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
@@ -61,7 +63,13 @@ final class TokenFamilies {
                           and family.jauth_family_revoked_at is null
                           and (family.jauth_family_expires_at is null or family.jauth_family_expires_at > ?)
                         """, Long.class, authorization.getId(), now.atOffset(ZoneOffset.UTC)).stream()
-                .anyMatch(version -> AuthorizationAccountGuard.matchesGrantVersion(authorization, version));
+                .anyMatch(version -> matchesGrantVersion(authorization, version));
+    }
+
+    private static boolean matchesGrantVersion(OAuth2Authorization authorization, long version) {
+        Object saved = authorization.getAttribute(Principal.class.getName());
+        return saved instanceof Authentication authentication
+                && AccountSecurityVersion.matches(authentication.getDetails(), version);
     }
 
     Optional<Instant> deadline(String authorizationId) {

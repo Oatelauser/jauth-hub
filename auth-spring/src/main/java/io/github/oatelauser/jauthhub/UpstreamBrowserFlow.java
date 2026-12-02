@@ -146,7 +146,7 @@ final class UpstreamBrowserFlow {
     void completeLocalLogin(
             HttpServletRequest request,
             HttpServletResponse response,
-            BrowserAccountSessions.Account account,
+            AccountDirectory.Account account,
             boolean remember) {
         cancelSignup(request);
         mfa.primarySucceeded(request, response, account, remember);

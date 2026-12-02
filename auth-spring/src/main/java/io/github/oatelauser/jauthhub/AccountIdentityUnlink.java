@@ -25,7 +25,7 @@ class AccountIdentityUnlink {
     public Outcome remove(Authentication authentication, String provider) {
         String accountId = authentication.getName();
         var account = lockAccount(accountId);
-        if (account == null || !BrowserAccountSessions.matchesVersion(authentication.getDetails(), account.version())) {
+        if (account == null || !AccountSecurityVersion.matches(authentication.getDetails(), account.version())) {
             return Outcome.INVALID;
         }
         var bound = jdbc.queryForList("""

@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
 final class GrantCatalogPolicy {
 
     static final String USER_INFO = "userinfo";
+    static final String EXAMPLE_RESOURCE = "example-api";
+    static final String EXAMPLE_READ_SCOPE = "example.read";
     private static final String CLIENT_REVISION = "jauth-client-revision";
     private static final String SCOPE_REVISIONS = "jauth-scope-revisions";
 
@@ -81,7 +83,7 @@ final class GrantCatalogPolicy {
     }
 
     List<String> advertisedScopes() {
-        var published = new TreeSet<>(Set.of("openid", WebClientConfiguration.READ_SCOPE));
+        var published = new TreeSet<>(Set.of("openid", EXAMPLE_READ_SCOPE));
         catalog.resources().stream()
                 .filter(ResourceScopeCatalog.Resource::enabled)
                 .flatMap(resource -> catalog.scopes(resource.id()).stream())
@@ -92,7 +94,7 @@ final class GrantCatalogPolicy {
 
     static String target(RegisteredClient client) {
         Object configured = client.getClientSettings().getSetting(PersistentRegisteredClients.TARGET_RESOURCE);
-        return configured instanceof String resource ? resource : WebClientConfiguration.RESOURCE;
+        return configured instanceof String resource ? resource : EXAMPLE_RESOURCE;
     }
 
     private static Set<String> scopes(OAuth2Authorization authorization) {

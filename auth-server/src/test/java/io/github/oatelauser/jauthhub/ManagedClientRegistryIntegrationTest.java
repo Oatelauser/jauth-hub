@@ -3,8 +3,6 @@ package io.github.oatelauser.jauthhub;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import java.net.URI;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -288,20 +286,21 @@ class ManagedClientRegistryIntegrationTest {
         spring.getEnvironment()
                 .getPropertySources()
                 .addFirst(new MapPropertySource(
-                        "managed-client-test",
-                        Map.of("jauth.developer.app-quota", 2, "jauth.developer.open-management", openManagement)));
+                        "managed-client-test", Map.of("jauth.developer.open-management", openManagement)));
         spring.registerBean(JdbcTemplate.class, () -> jdbc);
         spring.registerBean(PlatformTransactionManager.class, () -> new JdbcTransactionManager(jdbc.getDataSource()));
         spring.registerBean(PasswordEncoder.class, () -> new BCryptPasswordEncoder(4));
-        spring.registerBean(
-                AuthServerProperties.class,
-                () -> new AuthServerProperties(URI.create("http://localhost:5173"), Path.of("."), null));
         spring.register(
-                Transactions.class,
-                DeveloperAccess.class,
-                ManagedClientCredentials.class,
-                ResourceScopeCatalog.class,
-                ManagedClientStore.class);
+                Transactions.class, DeveloperAccess.class, ManagedClientCredentials.class, ResourceScopeCatalog.class);
+        spring.registerBean(
+                ManagedClientStore.class,
+                () -> new ManagedClientStore(
+                        jdbc,
+                        spring.getBean(DeveloperAccess.class),
+                        spring.getBean(ResourceScopeCatalog.class),
+                        spring.getBean(ManagedClientCredentials.class),
+                        true,
+                        2));
         spring.refresh();
         return spring;
     }

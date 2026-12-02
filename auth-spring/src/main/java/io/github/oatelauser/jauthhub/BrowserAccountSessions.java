@@ -1,5 +1,6 @@
 package io.github.oatelauser.jauthhub;
 
+import io.github.oatelauser.jauthhub.AccountDirectory.Account;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
@@ -7,7 +8,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -23,37 +23,23 @@ final class BrowserAccountSessions {
 
     static final String SESSION_DEADLINE = "sessionDeadline";
     static final String PERSIST_COOKIE_FOR = BrowserAccountSessions.class.getName() + ".PERSIST_COOKIE_FOR";
-    private static final String SECURITY_VERSION = "securityVersion";
     private static final String ADMIN_ROLE = "ROLE_ADMIN";
     private static final String USER_ROLE = "ROLE_USER";
     private static final String FULL_SIGN_IN = "FACTOR_JAUTH_SIGN_IN";
 
-    private final JdbcTemplate jdbc;
+    private final AccountDirectory accounts;
     private final BrowserSessionPolicy policy;
     private final HttpSessionSecurityContextRepository sessions = new HttpSessionSecurityContextRepository();
     private final ChangeSessionIdAuthenticationStrategy fixation = new ChangeSessionIdAuthenticationStrategy();
     private final HttpSessionCsrfTokenRepository csrf = new HttpSessionCsrfTokenRepository();
 
-    BrowserAccountSessions(JdbcTemplate jdbc, BrowserSessionPolicy policy) {
-        this.jdbc = jdbc;
+    BrowserAccountSessions(AccountDirectory accounts, BrowserSessionPolicy policy) {
+        this.accounts = accounts;
         this.policy = policy;
     }
 
     Optional<Account> activeAccount(String id) {
-        return jdbc
-                .query(
-                        """
-                        select username, is_admin, security_version from jauth_local_account
-                        where id = ? and enabled = true
-                        """,
-                        (row, index) -> new Account(
-                                id,
-                                row.getString("username"),
-                                row.getBoolean("is_admin"),
-                                row.getLong("security_version")),
-                        id)
-                .stream()
-                .findFirst();
+        return accounts.activeAccount(id);
     }
 
     String currentId(HttpServletRequest request) {
@@ -72,24 +58,13 @@ final class BrowserAccountSessions {
         }
         boolean admin = local.getAuthorities().stream().anyMatch(role -> ADMIN_ROLE.equals(role.getAuthority()));
         return activeAccount(local.getName())
-                .filter(account -> account.admin() == admin && matchesVersion(details, account.version()))
+                .filter(account ->
+                        account.admin() == admin && AccountSecurityVersion.matches(details, account.version()))
                 .isPresent();
     }
 
-    static boolean matchesVersion(Object details, long version) {
-        return details instanceof Map<?, ?> values && Long.toString(version).equals(values.get(SECURITY_VERSION));
-    }
-
     static long version(Authentication authentication) {
-        if (authentication.getDetails() instanceof Map<?, ?> details
-                && details.get(SECURITY_VERSION) instanceof String value) {
-            try {
-                return Long.parseLong(value);
-            } catch (NumberFormatException ex) {
-                return -1;
-            }
-        }
-        return -1;
+        return AccountSecurityVersion.read(authentication.getDetails());
     }
 
     void establish(HttpServletRequest request, HttpServletResponse response, Account account, boolean remember) {
@@ -108,7 +83,7 @@ final class BrowserAccountSessions {
                 now.toString(),
                 SESSION_DEADLINE,
                 now.plus(lifetime).toString(),
-                SECURITY_VERSION,
+                AccountSecurityVersion.KEY,
                 Long.toString(account.version()))));
         if (remember && !account.admin()) {
             request.setAttribute(PERSIST_COOKIE_FOR, Math.toIntExact(lifetime.toSeconds()));
@@ -129,6 +104,4 @@ final class BrowserAccountSessions {
         SecurityContextHolder.clearContext();
         sessions.saveContext(SecurityContextHolder.createEmptyContext(), request, response);
     }
-
-    record Account(String id, String username, boolean admin, long version) {}
 }

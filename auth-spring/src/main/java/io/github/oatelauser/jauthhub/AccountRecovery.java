@@ -231,7 +231,7 @@ class AccountRecovery {
     }
 
     private static boolean matchesSession(Authentication current, LockedAccount account) {
-        return account != null && BrowserAccountSessions.matchesVersion(current.getDetails(), account.version());
+        return account != null && AccountSecurityVersion.matches(current.getDetails(), account.version());
     }
 
     private void audit(String event, String actor, String target) {

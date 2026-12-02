@@ -3,7 +3,6 @@ package io.github.oatelauser.jauthhub;
 import java.io.Serial;
 import java.util.Collection;
 import java.util.List;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.CredentialsContainer;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -15,27 +14,18 @@ import org.springframework.stereotype.Service;
 @Service
 class LocalAccountServiceImpl implements UserDetailsService {
 
-    private final JdbcTemplate jdbc;
+    private final AccountDirectory accounts;
 
-    LocalAccountServiceImpl(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
+    LocalAccountServiceImpl(AccountDirectory accounts) {
+        this.accounts = accounts;
     }
 
     @Override
     public UserDetails loadUserByUsername(String username) {
-        List<UserDetails> accounts = jdbc.query(
-                """
-                select id, password_hash, enabled, security_version
-                from jauth_local_account
-                where username = ? and password_hash is not null
-                """,
-                (row, index) -> new Credential(
-                        row.getString("id"),
-                        row.getString("password_hash"),
-                        row.getBoolean("enabled"),
-                        row.getLong("security_version")),
-                username);
-        return accounts.stream().findFirst().orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
+        return accounts.passwordCredential(username)
+                .map(snapshot -> new Credential(
+                        snapshot.accountId(), snapshot.passwordHash(), snapshot.enabled(), snapshot.version()))
+                .orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
     }
 
     static final class Credential implements UserDetails, CredentialsContainer {

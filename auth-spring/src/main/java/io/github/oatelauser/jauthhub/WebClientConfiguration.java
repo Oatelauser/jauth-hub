@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -30,10 +31,21 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 class WebClientConfiguration {
 
     static final String WEB_CLIENT = "example-web";
-    static final String RESOURCE = "example-api";
-    static final String READ_SCOPE = "example.read";
+    static final String RESOURCE = GrantCatalogPolicy.EXAMPLE_RESOURCE;
+    static final String READ_SCOPE = GrantCatalogPolicy.EXAMPLE_READ_SCOPE;
     private static final Pattern SECRET_HASH = Pattern.compile("\\{bcrypt}\\$2[aby]\\$(1[0-6])\\$[./A-Za-z0-9]{53}");
     private static final List<String> LOOPBACK_HOSTS = List.of("localhost", "127.0.0.1", "[::1]");
+
+    @Bean
+    ManagedClientStore managedClientStore(
+            JdbcTemplate jdbc,
+            DeveloperAccess access,
+            ResourceScopeCatalog catalog,
+            ManagedClientCredentials credentials,
+            AuthServerProperties properties,
+            @Value("${jauth.developer.app-quota:20}") int quota) {
+        return new ManagedClientStore(jdbc, access, catalog, credentials, !properties.usesHttps(), quota);
+    }
 
     @Bean
     RegisteredClientRepository registeredClients(
@@ -151,7 +163,7 @@ class WebClientConfiguration {
             var claims = context.getClaims();
             var issuedAt = claims.build().getIssuedAt();
             if (issuedAt != null) {
-                claims.expiresAt(issuedAt.plus(Duration.ofMinutes(5)));
+                claims.expiresAt(issuedAt.plus(SigningKeyProperties.ID_TOKEN_LIFETIME));
             }
             var principal = context.getPrincipal();
             if (principal != null
