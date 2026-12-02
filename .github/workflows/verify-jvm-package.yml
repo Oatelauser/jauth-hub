@@ -17,6 +17,29 @@ jobs:
   linux-amd64:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: jauth_ci
+          POSTGRES_USER: jauth_ci
+          POSTGRES_PASSWORD: jauth_ci_local
+        options: >-
+          --health-cmd "pg_isready -U jauth_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432
+      redis:
+        image: redis:8
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 6379
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,6 +58,11 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Verify Java modules and build the executable JAR
+        env:
+          JAUTH_TEST_POSTGRES_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/jauth_ci
+          JAUTH_TEST_POSTGRES_USERNAME: jauth_ci
+          JAUTH_TEST_POSTGRES_PASSWORD: jauth_ci_local
+          JAUTH_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/0
         run: >-
           ./mvnw -B -ntp verify
           '-DnvdDatafeedUrl=https://dependency-check.github.io/DependencyCheck_Builder/nvd_cache/nvdcve-{0}.json.gz'
