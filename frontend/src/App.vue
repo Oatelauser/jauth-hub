@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { getBranding } from './api/branding'
 import AccountConnectionsView from './pages/AccountConnectionsView.vue'
 import AuthorizedApplicationsView from './pages/AuthorizedApplicationsView.vue'
 import ConsentView from './pages/ConsentView.vue'
@@ -55,21 +56,64 @@ const pages = [
 ]
 const page = pages.find(({ path }) => path === window.location.pathname)
   ?? { title: messages.auth.login.title, component: LoginView }
-document.title = page.title + ' · JAuth Hub'
+const name = ref('JAuth Hub')
+const logoPath = ref<string | null>(null)
+document.title = page.title + ' · ' + name.value
+
+function linearChannel(channel: number): number {
+  const signal = channel / 255
+  return signal <= 0.04045 ? signal / 12.92 : ((signal + 0.055) / 1.055) ** 2.4
+}
+
+function actionColor(hex: string): string {
+  const red = Number.parseInt(hex.slice(1, 3), 16)
+  const green = Number.parseInt(hex.slice(3, 5), 16)
+  const blue = Number.parseInt(hex.slice(5, 7), 16)
+  let scale = 1
+  // Keep links and white button text readable against the light theme when the chosen color is pale.
+  while (0.2126 * linearChannel(red * scale) + 0.7152 * linearChannel(green * scale)
+    + 0.0722 * linearChannel(blue * scale) > 0.16) {
+    scale *= 0.9
+  }
+  return `rgb(${Math.floor(red * scale)} ${Math.floor(green * scale)} ${Math.floor(blue * scale)})`
+}
+
+async function loadBranding() {
+  const result = await getBranding()
+  if (!result.ok) return
+
+  name.value = result.data.name
+  logoPath.value = result.data.logoPath
+  document.title = page.title + ' · ' + name.value
+
+  if (result.data.accent) {
+    const color = actionColor(result.data.accent)
+    const root = document.documentElement.style
+    root.setProperty('--color-action', color)
+    root.setProperty('--color-action-hover', `color-mix(in srgb, ${color} 85%, black)`)
+    root.setProperty('--color-focus', color)
+  }
+}
 
 function refreshRestoredForm(event: PageTransitionEvent) {
   // 浏览器恢复旧页面时重新读取表单凭据及授权状态，避免复用已消费的交互。
   if (event.persisted) window.location.reload()
 }
 
-onMounted(() => window.addEventListener('pageshow', refreshRestoredForm))
+onMounted(() => {
+  window.addEventListener('pageshow', refreshRestoredForm)
+  void loadBranding()
+})
 onBeforeUnmount(() => window.removeEventListener('pageshow', refreshRestoredForm))
 </script>
 
 <template>
   <header class="site-header">
     <div class="site-width">
-      <span class="brand">JAuth Hub</span>
+      <div class="brand">
+        <img v-if="logoPath" class="brand-logo" :src="logoPath" alt="" @error="logoPath = null">
+        <span>{{ name }}</span>
+      </div>
     </div>
   </header>
 
@@ -90,9 +134,20 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', refreshRestoredForm
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
   color: var(--color-action);
   font: 500 1.875rem/1.35 Georgia, "Times New Roman", serif;
   letter-spacing: -0.055em;
+  overflow-wrap: anywhere;
+}
+
+.brand-logo {
+  max-inline-size: 5rem;
+  block-size: 2rem;
+  flex-shrink: 0;
+  object-fit: contain;
 }
 
 .main-content {

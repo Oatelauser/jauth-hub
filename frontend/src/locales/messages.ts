@@ -6,7 +6,7 @@ const zh = {
   auth: {
     login: {
       title: '登录账号',
-      description: '使用你的 JAuth Hub 账号登录。',
+      description: '使用你的账号登录。',
       username: '账号',
       password: '密码',
       submit: '登录',
@@ -28,9 +28,9 @@ const zh = {
       remember: '保持登录',
     },
     externalSignup: {
-      title: '创建 JAuth Hub 账号',
+      title: '创建账号',
       providerIntro: '你已通过 {provider} 完成身份验证。',
-      confirmationNote: '确认后将创建一个独立的 JAuth Hub 账号。',
+      confirmationNote: '确认后将创建一个本系统账号。',
       username: '账号名',
       usernameHint: '可使用英文字母、数字、下划线、点和连字符，最多 96 个字符。',
       verifiedEmail: '已验证的联系邮箱',
@@ -109,7 +109,7 @@ const en: typeof zh = {
   auth: {
     login: {
       title: 'Sign in',
-      description: 'Sign in with your JAuth Hub account.',
+      description: 'Sign in with your account.',
       username: 'Username',
       password: 'Password',
       submit: 'Sign in',
@@ -131,9 +131,9 @@ const en: typeof zh = {
       remember: 'Keep me signed in',
     },
     externalSignup: {
-      title: 'Create a JAuth Hub account',
+      title: 'Create an account',
       providerIntro: 'You verified your identity with {provider}.',
-      confirmationNote: 'Confirm to create a separate JAuth Hub account.',
+      confirmationNote: 'Confirm to create a separate account for this service.',
       username: 'Username',
       usernameHint: 'Use up to 96 letters (A–Z), numbers, underscores, periods, or hyphens.',
       verifiedEmail: 'Verified contact email',

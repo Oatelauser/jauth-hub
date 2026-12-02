@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -44,6 +45,7 @@ class AuthServerIntegrationTest {
     private static final String DISCOVERY = "/.well-known/openid-configuration";
     private static final String JWKS = "/oauth2/jwks";
     private static final String READINESS = "/actuator/health/readiness";
+    private static final String BRANDING = "/api/session/branding";
     private static final String TEST_POSTGRES_URL = "JAUTH_TEST_POSTGRES_URL";
 
     @TempDir
@@ -60,6 +62,28 @@ class AuthServerIntegrationTest {
     }
 
     @Test
+    void exposesConfiguredBrandingAndItsSameOriginImageWithoutLogin() throws Exception {
+        byte[] png = Base64.getDecoder()
+                .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWKgAAAAASUVORK5CYII=");
+        Path file = Files.write(dataDir.resolve("brand.png"), png);
+        try (var http = HttpClient.newHttpClient();
+                var server = start(
+                        "--JAUTH_BRAND_NAME=星桥账号", "--JAUTH_BRAND_ACCENT=#F0C44A", "--JAUTH_BRAND_LOGO_FILE=" + file)) {
+            var profile = getJson(http, server, BRANDING);
+            assertThat(profile)
+                    .containsEntry("name", "星桥账号")
+                    .containsEntry("accent", "#f0c44a")
+                    .containsEntry("logoPath", BRANDING + "/logo");
+            URI image = URI.create("http://127.0.0.1:" + server.getWebServer().getPort() + BRANDING + "/logo");
+            var result =
+                    http.send(HttpRequest.newBuilder(image).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(result.statusCode()).isEqualTo(200);
+            assertThat(result.headers().firstValue("Content-Type")).contains("image/png");
+            assertThat(result.body()).isEqualTo(png);
+        }
+    }
+
+    @Test
     void publishesConfiguredDiscoveryAndStablePublicKeyAndRestoresSessionsAfterRestart() throws Exception {
         String sessionId;
         JWK firstKey;
@@ -72,6 +96,8 @@ class AuthServerIntegrationTest {
                     .containsEntry("authorization_endpoint", LOCAL_ISSUER + "/oauth2/authorize")
                     .containsEntry("token_endpoint", LOCAL_ISSUER + "/oauth2/token");
             assertThat(getJson(http, server, READINESS)).containsEntry("status", "UP");
+            assertThat(getJson(http, server, BRANDING)).containsEntry("name", "JAuth Hub");
+            assertThat(get(http, server, BRANDING + "/logo").statusCode()).isEqualTo(404);
 
             firstKey = publicKey(http, server);
             sessionId = persistSession(server.getBean(JdbcIndexedSessionRepository.class));

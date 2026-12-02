@@ -118,6 +118,8 @@ class AuthSecurityConfiguration {
                         "/actuator/health/readiness",
                         "/api/session/csrf",
                         "/api/session/providers",
+                        "/api/session/branding",
+                        "/api/session/branding/logo",
                         "/api/session/mfa",
                         "/api/session/registration",
                         "/api/session/password-recovery",
