@@ -77,16 +77,27 @@ class AuthSecurityConfiguration {
     }
 
     @Bean
-    @Order(2)
+    @Order(3)
     SecurityFilterChain applicationSecurity(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(requests -> requests.dispatcherTypeMatchers(DispatcherType.ERROR)
                 .permitAll()
                 .requestMatchers(
-                        HttpMethod.GET, "/actuator/health/liveness", "/actuator/health/readiness", "/api/session/csrf")
+                        HttpMethod.GET,
+                        "/actuator/health/liveness",
+                        "/actuator/health/readiness",
+                        "/api/session/csrf",
+                        "/api/session/providers",
+                        "/api/session/external-signup")
                 .permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/session/login")
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/session/login",
+                        "/api/session/external-signup",
+                        "/api/session/external-signup/cancel")
                 .permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/authorization/consent")
+                .requestMatchers(HttpMethod.GET, "/api/authorization/consent", "/api/account/upstream")
+                .authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/account/upstream/{provider}/bind")
                 .authenticated()
                 .anyRequest()
                 .denyAll());
@@ -95,7 +106,9 @@ class AuthSecurityConfiguration {
         http.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint((request, response, exception) -> {
             var consent =
                     PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/authorization/consent");
-            HttpStatus status = consent.matches(request) ? HttpStatus.UNAUTHORIZED : HttpStatus.FORBIDDEN;
+            boolean accountRoute = request.getServletPath().startsWith("/api/account/upstream");
+            HttpStatus status =
+                    consent.matches(request) || accountRoute ? HttpStatus.UNAUTHORIZED : HttpStatus.FORBIDDEN;
             new HttpStatusEntryPoint(status).commence(request, response, exception);
         }));
         http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)));

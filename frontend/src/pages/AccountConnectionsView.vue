@@ -1,0 +1,210 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { ElButton } from 'element-plus/es/components/button/index.mjs'
+import {
+  getAccountProviders,
+  getCsrfFields,
+  isProviderId,
+  type AccountProviders,
+  type CsrfFields,
+  type ProviderId,
+} from '../api/authorization'
+import { formatProviderName, messages } from '../locales/messages'
+
+const copy = messages.auth.connections
+const query = new URLSearchParams(window.location.search)
+const error = query.get('error')
+const initialError = error === 'password' || error === 'unavailable' || error === 'conflict' || error === 'expired'
+  ? copy.errors[error] : undefined
+const bound = query.get('bound')
+const account = ref<AccountProviders>()
+const fields = ref<CsrfFields>()
+const loading = ref(false)
+const issue = ref<'unauthorized' | 'unreachable'>()
+const selected = ref<ProviderId>()
+const password = ref<HTMLInputElement>()
+const submitting = ref(false)
+const chosenProvider = computed(() => account.value?.providers.find(provider => provider.id === selected.value))
+const newlyLinked = computed(() => account.value?.providers.find(provider =>
+  isProviderId(bound) && provider.id === bound && provider.bound,
+))
+
+async function loadConnections() {
+  if (loading.value) return
+  loading.value = true
+  issue.value = undefined
+  const [connections, csrf] = await Promise.all([getAccountProviders(), getCsrfFields()])
+  const unreachable = (!connections.ok && connections.issue === 'unreachable')
+    || (!csrf.ok && csrf.issue === 'unreachable')
+  if (connections.ok && csrf.ok && csrf.data.authenticated) {
+    account.value = connections.data
+    fields.value = csrf.data
+  } else {
+    issue.value = unreachable ? 'unreachable' : 'unauthorized'
+  }
+  loading.value = false
+}
+
+async function chooseProvider(id: ProviderId) {
+  selected.value = id
+  await nextTick()
+  password.value?.focus()
+}
+
+async function cancelBinding() {
+  const id = selected.value
+  selected.value = undefined
+  await nextTick()
+  if (id) document.getElementById('bind-' + id)?.focus()
+}
+
+function submit(event: SubmitEvent) {
+  if (!fields.value || !chosenProvider.value || submitting.value) {
+    event.preventDefault()
+    return
+  }
+  submitting.value = true
+}
+
+onMounted(loadConnections)
+</script>
+
+<template>
+  <section class="flow-card" aria-labelledby="connections-title">
+    <h1 id="connections-title" class="flow-title">{{ copy.title }}</h1>
+
+    <p v-if="loading" class="flow-message" role="status">{{ copy.loading }}</p>
+    <div v-else-if="issue">
+      <p class="flow-message" data-tone="error" role="alert">{{ copy.errors[issue] }}</p>
+      <ElButton v-if="issue === 'unreachable'" class="flow-button secondary-button" @click="loadConnections">
+        {{ messages.auth.retry }}
+      </ElButton>
+      <a v-else class="flow-link" href="/login">{{ messages.auth.returnToLogin }}</a>
+    </div>
+
+    <template v-else-if="account && fields">
+      <p class="flow-intro">{{ copy.description }}</p>
+      <p v-if="initialError" class="flow-message" data-tone="error" role="alert">{{ initialError }}</p>
+      <p v-else-if="newlyLinked" class="flow-message" role="status">
+        {{ formatProviderName(copy.success, newlyLinked.name) }}
+      </p>
+      <p v-if="!account.providers.length" class="flow-message" role="status">{{ copy.empty }}</p>
+      <ul v-else class="connection-list">
+        <li v-for="provider in account.providers" :key="provider.id" class="connection-item">
+          <div class="provider-info">
+            <strong>{{ provider.name }}</strong>
+            <span class="provider-status">
+              {{ provider.bound ? copy.bound : copy.available }}
+              <span v-if="!provider.enabled">{{ copy.disabled }}</span>
+            </span>
+          </div>
+          <ElButton
+            v-if="provider.enabled && !provider.bound && account.canConfirmWithPassword"
+            :id="'bind-' + provider.id"
+            class="flow-button secondary-button"
+            :aria-expanded="selected === provider.id"
+            :aria-controls="selected === provider.id ? 'bind-form' : undefined"
+            :aria-label="formatProviderName(copy.bindHeading, provider.name)"
+            :disabled="submitting"
+            @click="chooseProvider(provider.id)"
+          >
+            {{ copy.startBinding }}
+          </ElButton>
+        </li>
+      </ul>
+
+      <p
+        v-if="!account.canConfirmWithPassword && account.providers.some(provider => provider.enabled && !provider.bound)"
+        class="flow-message"
+        role="status"
+      >
+        {{ copy.noPassword }}
+      </p>
+
+      <form
+        v-if="chosenProvider"
+        id="bind-form"
+        :key="chosenProvider.id"
+        class="flow-form bind-form"
+        method="post"
+        :action="'/api/account/upstream/' + chosenProvider.id + '/bind'"
+        aria-labelledby="bind-title"
+        @submit="submit"
+      >
+        <h2 id="bind-title">{{ formatProviderName(copy.bindHeading, chosenProvider.name) }}</h2>
+        <p class="flow-help">{{ formatProviderName(copy.confirmHint, chosenProvider.name) }}</p>
+        <input type="hidden" :name="fields.parameterName" :value="fields.token">
+        <label class="flow-label" for="bind-password">{{ copy.password }}</label>
+        <input
+          id="bind-password"
+          ref="password"
+          class="flow-input"
+          type="password"
+          name="password"
+          autocomplete="current-password"
+          maxlength="256"
+          required
+        >
+        <div class="flow-actions">
+          <ElButton class="flow-button secondary-button" :disabled="submitting" @click="cancelBinding">{{ copy.cancel }}</ElButton>
+          <ElButton class="flow-button" type="primary" native-type="submit" :aria-disabled="submitting">
+            {{ submitting ? copy.submitting : copy.confirmBinding }}
+          </ElButton>
+        </div>
+      </form>
+
+      <a class="flow-link connections-back" href="/login">{{ copy.back }}</a>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.connection-list {
+  margin: var(--space-md) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connection-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding-block: var(--space-sm);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.connection-item:last-child {
+  border-block-end: 1px solid var(--color-border);
+}
+
+.provider-info {
+  display: grid;
+  gap: var(--space-2xs);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.provider-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.bind-form {
+  padding: var(--space-sm);
+  border-radius: var(--radius-control);
+  background: var(--color-muted-surface);
+}
+
+.bind-form h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.connections-back {
+  margin-block-start: var(--space-xs);
+}
+</style>

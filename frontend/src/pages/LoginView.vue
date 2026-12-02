@@ -1,19 +1,26 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElButton } from 'element-plus/es/components/button/index.mjs'
-import { getCsrfFields, type CsrfFields } from '../api/authorization'
+import { getCsrfFields, getLoginProviders, type CsrfFields, type LoginProvider } from '../api/authorization'
 import { getServiceReadiness } from '../api/readiness'
 import atrium from '../assets/atrium.webp'
-import { messages } from '../locales/messages'
+import { formatProviderName, messages } from '../locales/messages'
 
 const copy = messages.auth.login
 const query = new URLSearchParams(window.location.search)
 const invalidCredentials = query.has('error')
 const expired = query.has('expired')
+const upstream = query.get('upstream')
+const upstreamMessage = upstream === 'expired' ? copy.upstreamExpired
+  : upstream === 'disabled' ? copy.upstreamDisabled
+    : upstream ? copy.upstreamFailed : undefined
 const fields = ref<CsrfFields>()
 const serviceIssue = ref(copy.failed)
 const loading = ref(false)
 const submitting = ref(false)
+const providers = ref<LoginProvider[]>([])
+const loadingProviders = ref(false)
+const providerListFailed = ref(false)
 
 async function loadForm() {
   if (loading.value) return
@@ -27,6 +34,15 @@ async function loadForm() {
   loading.value = false
 }
 
+async function loadProviders() {
+  if (loadingProviders.value) return
+  loadingProviders.value = true
+  const result = await getLoginProviders()
+  providers.value = result.ok ? result.data : []
+  providerListFailed.value = !result.ok
+  loadingProviders.value = false
+}
+
 function submitForm(event: SubmitEvent) {
   if (!fields.value || submitting.value) {
     event.preventDefault()
@@ -35,7 +51,10 @@ function submitForm(event: SubmitEvent) {
   submitting.value = true
 }
 
-onMounted(loadForm)
+onMounted(() => {
+  void loadForm()
+  if (!expired) void loadProviders()
+})
 </script>
 
 <template>
@@ -47,6 +66,7 @@ onMounted(loadForm)
 
       <p v-if="expired" class="flow-message" data-tone="error" role="alert">{{ copy.expired }}</p>
       <p v-else-if="invalidCredentials" class="flow-message" data-tone="error" role="alert">{{ copy.invalid }}</p>
+      <p v-else-if="upstreamMessage" class="flow-message" data-tone="error" role="alert">{{ upstreamMessage }}</p>
       <p v-else-if="fields?.authenticated" class="flow-message" role="status">{{ copy.signedIn }}</p>
       <p v-else class="intro">{{ copy.description }}</p>
 
@@ -71,6 +91,27 @@ onMounted(loadForm)
         <p class="flow-message" data-tone="error" role="alert">{{ serviceIssue }}</p>
         <ElButton class="flow-button login-button" type="primary" @click="loadForm">{{ copy.retry }}</ElButton>
       </div>
+      <a v-if="fields?.authenticated" class="flow-link" href="/account/connections">{{ copy.connections }}</a>
+      <section
+        v-if="fields && !fields.authenticated && !expired && (providers.length || providerListFailed)"
+        class="provider-panel"
+        aria-labelledby="providers-title"
+      >
+        <h2 id="providers-title">{{ copy.providers }}</h2>
+        <ul v-if="providers.length" class="provider-list">
+          <li v-for="provider in providers" :key="provider.id">
+            <a :href="'/oauth2/authorization/' + provider.id" class="provider-link">
+              {{ formatProviderName(copy.providerSignIn, provider.name) }}
+            </a>
+          </li>
+        </ul>
+        <template v-else>
+          <p class="flow-message" data-tone="error" role="status">{{ copy.providerListFailed }}</p>
+          <ElButton class="flow-button secondary-button" :disabled="loadingProviders" @click="loadProviders">
+            {{ messages.auth.retry }}
+          </ElButton>
+        </template>
+      </section>
     </div>
   </section>
 </template>
@@ -136,6 +177,46 @@ input:not([type=hidden]) + label {
 .login-button {
   width: 100%;
   margin-block-start: var(--space-md);
+}
+
+.provider-panel {
+  margin-block-start: var(--space-lg);
+  padding-block-start: var(--space-sm);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.provider-panel h2 {
+  margin: 0 0 var(--space-xs);
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.provider-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.provider-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  color: var(--color-action);
+  text-decoration: none;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.provider-link:hover {
+  background: var(--color-muted-surface);
 }
 
 @media (max-width: 760px) {

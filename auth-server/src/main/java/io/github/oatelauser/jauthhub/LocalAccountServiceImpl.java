@@ -23,7 +23,7 @@ class LocalAccountServiceImpl implements UserDetailsService {
                 """
                 select id, password_hash, enabled
                 from jauth_local_account
-                where username = ?
+                where username = ? and password_hash is not null
                 """,
                 (row, index) -> User.withUsername(row.getString("id"))
                         .password(row.getString("password_hash"))

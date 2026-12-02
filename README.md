@@ -2,7 +2,7 @@
 
 JAuth Hub 是面向 Web 应用的独立 OAuth 2.1 / OIDC 认证中心，使用 Java 25、Spring Boot 和独立的 Vue 前端。
 
-当前版本提供真实的本地账号登录、授权同意、OIDC 公钥和发现、不透明访问令牌与受众校验。示例工作台使用服务端会话接入。[运行完整示例](example-web/README.md) · [首版技术契约](docs/planning/technical-implementation-contract.md)
+当前版本提供本地密码登录、GitHub 和 Google 登录及身份绑定、授权同意、OIDC 公钥和发现、不透明访问令牌与受众校验。示例工作台使用服务端会话接入。[运行完整示例](example-web/README.md) · [接入 GitHub 和 Google](docs/UPSTREAM_SIGN_IN.md) · [首版技术契约](docs/planning/technical-implementation-contract.md)
 
 ## 本地运行
 

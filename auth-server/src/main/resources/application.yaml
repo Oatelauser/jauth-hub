@@ -7,6 +7,11 @@ server:
   address: ${SERVER_ADDRESS:127.0.0.1}
   forward-headers-strategy: none
 
+logging:
+  level:
+    # Tomcat's INFO parser diagnostics can print the raw callback query.
+    org.apache.coyote.http11.Http11Processor: WARN
+
 spring:
   application:
     name: jauth-hub

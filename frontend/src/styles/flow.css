@@ -44,3 +44,68 @@
 .flow-button[aria-disabled=true] {
   opacity: 0.7;
 }
+
+.flow-card {
+  width: min(100%, var(--consent-width));
+  margin-inline: auto;
+  padding: var(--space-xl);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  background: var(--color-surface);
+}
+
+.flow-intro {
+  margin: var(--space-xs) 0 var(--space-md);
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.flow-form {
+  display: grid;
+  gap: var(--space-2xs);
+}
+
+.flow-label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.flow-input {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.flow-help {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.flow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  margin-block-start: var(--space-sm);
+}
+
+.flow-actions > .flow-button {
+  margin: 0;
+}
+
+.flow-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  color: var(--color-action);
+  font-weight: 600;
+  text-underline-offset: var(--space-2xs);
+}

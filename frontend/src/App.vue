@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
+import AccountConnectionsView from './pages/AccountConnectionsView.vue'
 import ConsentView from './pages/ConsentView.vue'
+import ExternalSignupView from './pages/ExternalSignupView.vue'
 import LoginView from './pages/LoginView.vue'
 import { messages } from './locales/messages'
 
-const isConsent = window.location.pathname === '/oauth/consent'
-const title = isConsent ? messages.auth.consent.title : messages.auth.login.title
-document.title = title + ' · JAuth Hub'
+const pages = [
+  { path: '/oauth/consent', title: messages.auth.consent.title, component: ConsentView },
+  { path: '/register/external', title: messages.auth.externalSignup.title, component: ExternalSignupView },
+  { path: '/account/connections', title: messages.auth.connections.title, component: AccountConnectionsView },
+]
+const page = pages.find(({ path }) => path === window.location.pathname)
+  ?? { title: messages.auth.login.title, component: LoginView }
+document.title = page.title + ' · JAuth Hub'
 
 function refreshRestoredForm(event: PageTransitionEvent) {
   // 浏览器恢复旧页面时重新读取表单凭据及授权状态，避免复用已消费的交互。
@@ -25,8 +32,7 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', refreshRestoredForm
   </header>
 
   <main class="site-width main-content">
-    <ConsentView v-if="isConsent" />
-    <LoginView v-else />
+    <component :is="page.component" />
   </main>
 </template>
 

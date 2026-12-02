@@ -23,6 +23,31 @@ export interface ConsentRequest {
   scopes: RequestedScope[]
 }
 
+const providerIds = ['github', 'google'] as const
+export type ProviderId = typeof providerIds[number]
+
+export interface LoginProvider {
+  id: ProviderId
+  name: string
+}
+
+export interface AccountProvider extends LoginProvider {
+  bound: boolean
+  enabled: boolean
+}
+
+export interface AccountProviders {
+  providers: AccountProvider[]
+  canConfirmWithPassword: boolean
+}
+
+export interface ExternalSignup {
+  confirmationId: string
+  providerName: string
+  eligibility: 'ready' | 'closed' | 'verified_email_required'
+  maskedEmail?: string | null
+}
+
 const timeoutMs = 5_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -44,6 +69,37 @@ function isRequestedScope(scope: unknown): scope is RequestedScope {
 function isConsentRequest(data: unknown): data is ConsentRequest {
   return isRecord(data) && typeof data.clientId === 'string' && typeof data.clientName === 'string'
     && typeof data.state === 'string' && Array.isArray(data.scopes) && data.scopes.every(isRequestedScope)
+}
+
+export function isProviderId(value: unknown): value is ProviderId {
+  return providerIds.some(id => id === value)
+}
+
+function isLoginProvider(value: unknown): value is LoginProvider {
+  return isRecord(value) && isProviderId(value.id)
+    && typeof value.name === 'string' && value.name.trim().length > 0
+}
+
+function isLoginProviderList(value: unknown): value is LoginProvider[] {
+  return Array.isArray(value) && value.every(isLoginProvider)
+}
+
+function isAccountProvider(value: unknown): value is AccountProvider {
+  return isRecord(value) && isLoginProvider(value)
+    && typeof value.bound === 'boolean' && typeof value.enabled === 'boolean'
+}
+
+function isAccountProviders(value: unknown): value is AccountProviders {
+  return isRecord(value) && typeof value.canConfirmWithPassword === 'boolean'
+    && Array.isArray(value.providers) && value.providers.every(isAccountProvider)
+}
+
+function isExternalSignup(value: unknown): value is ExternalSignup {
+  if (!isRecord(value) || typeof value.confirmationId !== 'string' || !value.confirmationId
+    || typeof value.providerName !== 'string' || !value.providerName.trim()) return false
+  const eligibility = value.eligibility
+  return (eligibility === 'ready' || eligibility === 'closed' || eligibility === 'verified_email_required')
+    && (value.maskedEmail === undefined || value.maskedEmail === null || typeof value.maskedEmail === 'string')
 }
 
 async function getFlowJson<T>(path: string, isResponse: (value: unknown) => value is T): Promise<FlowResult<T>> {
@@ -72,4 +128,16 @@ export function getCsrfFields(): Promise<FlowResult<CsrfFields>> {
 export function getConsentRequest(state: string): Promise<FlowResult<ConsentRequest>> {
   const params = new URLSearchParams({ state })
   return getFlowJson('/api/authorization/consent?' + params, isConsentRequest)
+}
+
+export function getLoginProviders(): Promise<FlowResult<LoginProvider[]>> {
+  return getFlowJson('/api/session/providers', isLoginProviderList)
+}
+
+export function getAccountProviders(): Promise<FlowResult<AccountProviders>> {
+  return getFlowJson('/api/account/upstream', isAccountProviders)
+}
+
+export function getExternalSignup(): Promise<FlowResult<ExternalSignup>> {
+  return getFlowJson('/api/session/external-signup', isExternalSignup)
 }
