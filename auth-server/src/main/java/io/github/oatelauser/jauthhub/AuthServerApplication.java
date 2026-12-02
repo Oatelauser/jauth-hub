@@ -28,6 +28,12 @@ import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoCon
 public class AuthServerApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(AuthServerApplication.class, args);
+        if (RestoreCommand.matches(args)) {
+            RestoreCommand.run(args);
+            return;
+        }
+        var app = new SpringApplication(AuthServerApplication.class);
+        app.addInitializers(context -> RestoreMaintenanceGate.requireNormalMode(context.getEnvironment()));
+        app.run(args);
     }
 }

@@ -66,6 +66,8 @@ curl -fsS http://localhost:5173/oauth2/jwks
 
 浏览器会话默认使用 JDBC。按需通过 `JAUTH_SESSION_STORE=redis` 和 `JAUTH_REDIS_URL` 选择 Redis。[会话存储配置](docs/SESSION_STORAGE.md)
 
+数据库还原后，按[备份恢复流程](docs/BACKUP_RESTORE.md)清理旧凭据并复核安全变更，再恢复服务。
+
 ## 构建验证
 
 ```sh

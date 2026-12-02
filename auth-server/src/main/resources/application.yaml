@@ -1,6 +1,8 @@
 jauth:
   issuer: ${JAUTH_ISSUER:http://localhost:5173}
   data-dir: ${JAUTH_DATA_DIR:./data}
+  restore:
+    maintenance: ${JAUTH_RESTORE_MAINTENANCE:false}
   signing-key-file: ${JAUTH_SIGNING_KEY_FILE:}
   signing:
     key-directory: ${JAUTH_SIGNING_KEY_DIRECTORY:}
