@@ -127,7 +127,9 @@ class RequestRateLimitsIntegrationTest {
         assertThat(limitedChallenge.headers().firstValue("Retry-After")).contains("50");
 
         String signup = "confirmationId=missing&username=unavailable&" + csrfPair;
-        assertThat(post(browser, origin, EXTERNAL_SIGNUP, signup, null, true).headers().firstValue("Location"))
+        assertThat(post(browser, origin, EXTERNAL_SIGNUP, signup, null, true)
+                        .headers()
+                        .firstValue("Location"))
                 .contains("/register/external?error=expired");
         assertQuota(post(browser, origin, EXTERNAL_SIGNUP + "/verify", signup + "&token=unused", null, false));
         var limitedResend = post(browser, origin, EXTERNAL_SIGNUP + "/resend", signup, null, true);

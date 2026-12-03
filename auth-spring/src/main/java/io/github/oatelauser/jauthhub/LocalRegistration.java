@@ -1,5 +1,7 @@
 package io.github.oatelauser.jauthhub;
 
+import static io.github.oatelauser.jauthhub.SignupPolicy.Kind.LOCAL;
+
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -23,7 +25,7 @@ final class LocalRegistration {
     private final PasswordEncoder passwords;
     private final RegistrationMailer mail;
     private final RegistrationMailCooldown cooldown;
-    private final boolean enabled;
+    private final SignupPolicy signupPolicy;
     private final boolean emailRequired;
 
     LocalRegistration(
@@ -31,23 +33,24 @@ final class LocalRegistration {
             PlatformTransactionManager transactionManager,
             PasswordEncoder passwords,
             RegistrationMailer mail,
-            @Value("${JAUTH_LOCAL_SIGNUP_ENABLED:false}") boolean enabled,
+            SignupPolicy signupPolicy,
             @Value("${JAUTH_ACCOUNT_MAIL_POLICY:verified-email}") String mailPolicy) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
         this.passwords = passwords;
         this.mail = mail;
         this.cooldown = new RegistrationMailCooldown(jdbc);
-        this.enabled = enabled;
+        this.signupPolicy = signupPolicy;
         this.emailRequired = AccountFields.requiresVerifiedEmail(mailPolicy);
     }
 
     Settings settings() {
+        boolean enabled = signupPolicy.enabled(LOCAL);
         return new Settings(enabled, emailRequired, enabled && (!emailRequired || mail.available()));
     }
 
     Outcome register(String username, String password, String suppliedEmail, String browserId) {
-        if (!enabled) {
+        if (!signupPolicy.enabled(LOCAL)) {
             return Outcome.CLOSED;
         }
         if (!AccountFields.validUsername(username)) {
@@ -70,7 +73,7 @@ final class LocalRegistration {
     }
 
     Outcome verify(String token, String browserId) {
-        if (!enabled || !emailRequired || browserId == null || !AccountProof.valid(token)) {
+        if (!signupPolicy.enabled(LOCAL) || !emailRequired || browserId == null || !AccountProof.valid(token)) {
             return Outcome.INVALID_VERIFICATION;
         }
         String proofDigest = AccountProof.digest(token);
@@ -83,9 +86,15 @@ final class LocalRegistration {
     }
 
     private Outcome createWithoutEmail(String username, String password) {
+        String hash = passwords.encode(password);
         try {
-            insertAccount(username, passwords.encode(password), null);
-            return Outcome.CREATED;
+            return transactions.execute(status -> {
+                if (!signupPolicy.lockEnabled(LOCAL)) {
+                    return Outcome.CLOSED;
+                }
+                insertAccount(username, hash, null);
+                return Outcome.CREATED;
+            });
         } catch (DuplicateKeyException exception) {
             return Outcome.CONFLICT;
         }
@@ -142,6 +151,9 @@ final class LocalRegistration {
     }
 
     private Outcome finishVerification(String proofDigest, String browserDigest) {
+        if (!signupPolicy.lockEnabled(LOCAL)) {
+            return Outcome.INVALID_VERIFICATION;
+        }
         var matched = jdbc
                 .query(
                         """

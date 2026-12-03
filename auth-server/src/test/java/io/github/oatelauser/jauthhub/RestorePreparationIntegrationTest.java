@@ -169,6 +169,7 @@ class RestorePreparationIntegrationTest {
                 new RestorePreparation(jdbc, new JdbcTransactionManager(source), Clock.fixed(NOW, ZoneOffset.UTC));
         assertThat(new RestoreMaintenanceGate(jdbc, environment).generation()).isNull();
         assertRestoredRecordsStillRequireReview(jdbc);
+        seedExternalSignupProof(jdbc);
         String first = operations.prepare(SNAPSHOT);
         long firstEpoch = epoch(jdbc);
         String restoreId = operations.prepare(SNAPSHOT);
@@ -246,7 +247,6 @@ class RestorePreparationIntegrationTest {
                 insert into jauth_registration_pending (token_digest, email, username, password_hash, browser_digest, expires_at)
                 values ('signup-proof-digest', 'fixture@example.test', 'pending', 'unused-fixture', 'browser-digest', ?)
                 """, expiry);
-        seedExternalSignupProof(jdbc);
         jdbc.update("""
                 insert into jauth_mfa_credential (account_id, encrypted_secret, last_accepted_step)
                 values (?, 'sealed-fixture', 0)

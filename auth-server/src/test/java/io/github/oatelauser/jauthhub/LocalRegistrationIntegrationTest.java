@@ -1,16 +1,19 @@
 package io.github.oatelauser.jauthhub;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -32,6 +35,7 @@ import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 class LocalRegistrationIntegrationTest {
@@ -88,6 +92,38 @@ class LocalRegistrationIntegrationTest {
         String hash = jdbc.queryForObject("select password_hash from jauth_local_account", String.class);
         assertThat(passwords.matches(password, hash)).isTrue();
         verifyNoInteractions(smtp);
+    }
+
+    @Test
+    void closingSignupRejectsAnAlreadyIssuedVerification() {
+        String admin = "policy-admin";
+        jdbc.update(
+                "insert into jauth_local_account (id, username, is_admin, enabled) values (?, ?, true, true)",
+                admin,
+                admin);
+        var access = new DeveloperAccess(jdbc, false);
+        var audit = new SecurityAudit(jdbc, 180, Clock.systemUTC());
+        var policy = new SignupPolicy(jdbc, transactions, access, audit, new MockEnvironment());
+        policy.change(admin, SignupPolicy.Kind.LOCAL, true, 0);
+        var registration = registration(policy, VERIFIED_EMAIL, true);
+        assertThat(registration.register("pending-member", password, ADDRESS, BROWSER))
+                .isEqualTo(LocalRegistration.Outcome.VERIFICATION_SENT);
+        String proof = mailedToken();
+
+        policy.change(admin, SignupPolicy.Kind.LOCAL, false, 1);
+        assertThat(registration.verify(proof, BROWSER)).isEqualTo(LocalRegistration.Outcome.INVALID_VERIFICATION);
+        assertThat(accountCount()).isEqualTo(1);
+
+        var deployment = new MockEnvironment().withProperty(SignupPolicy.LOCAL_SETTING, "true");
+        var pinned = new SignupPolicy(jdbc, transactions, access, audit, deployment);
+        assertThat(pinned.status().local()).isEqualTo(new SignupPolicy.Setting(true, "deployment"));
+        assertThatThrownBy(() -> pinned.change(admin, SignupPolicy.Kind.LOCAL, false, 2))
+                .isInstanceOf(ClientRegistryException.class);
+        assertThat(policy.status().local()).isEqualTo(new SignupPolicy.Setting(false, "database"));
+        var blank = new MockEnvironment().withProperty(SignupPolicy.LOCAL_SETTING, " ");
+        assertThatThrownBy(() -> new SignupPolicy(jdbc, transactions, access, audit, blank))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(SignupPolicy.LOCAL_SETTING);
     }
 
     @Test
@@ -212,13 +248,20 @@ class LocalRegistrationIntegrationTest {
     }
 
     private LocalRegistration registration(boolean enabled, String policy, boolean configuredMail) {
+        var signupPolicy = mock(SignupPolicy.class);
+        when(signupPolicy.enabled(SignupPolicy.Kind.LOCAL)).thenReturn(enabled);
+        when(signupPolicy.lockEnabled(SignupPolicy.Kind.LOCAL)).thenReturn(enabled);
+        return registration(signupPolicy, policy, configuredMail);
+    }
+
+    private LocalRegistration registration(SignupPolicy signupPolicy, String policy, boolean configuredMail) {
         var beans = new DefaultListableBeanFactory();
         if (configuredMail) {
             beans.registerSingleton("smtp", smtp);
         }
         var properties = new AuthServerProperties(URI.create("http://localhost:5173"), scratch, null);
         var mail = new RegistrationMailer(beans.getBeanProvider(MailSender.class), properties, "auth@example.test");
-        return new LocalRegistration(jdbc, transactions, passwords, mail, enabled, policy);
+        return new LocalRegistration(jdbc, transactions, passwords, mail, signupPolicy, policy);
     }
 
     private int accountCount() {

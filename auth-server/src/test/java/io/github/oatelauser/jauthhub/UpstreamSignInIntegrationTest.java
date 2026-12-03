@@ -349,11 +349,16 @@ class UpstreamSignInIntegrationTest {
         startWeb(true, "verified-email");
         try (HttpClient browser = browser()) {
             String address = "existing@example.test";
-            jdbc().update("update jauth_local_account set verified_email = ? where username = ?", address, LOCAL_USERNAME);
-            assertThat(location(complete(browser, begin(browser, GITHUB), false))).isEqualTo("/register/external");
+            jdbc().update(
+                            "update jauth_local_account set verified_email = ? where username = ?",
+                            address,
+                            LOCAL_USERNAME);
+            assertThat(location(complete(browser, begin(browser, GITHUB), false)))
+                    .isEqualTo("/register/external");
             String id = confirmation(browser);
             var draft = Map.of("confirmationId", id, "username", "verified-conflict-user", "email", address);
-            assertThat(location(post(browser, SIGNUP, withCsrf(browser, draft)))).isEqualTo("/register/external");
+            assertThat(location(post(browser, SIGNUP, withCsrf(browser, draft))))
+                    .isEqualTo("/register/external");
             var proof = Map.of("confirmationId", id, "token", submittedEmailToken(address));
             assertThat(location(post(browser, SIGNUP + "/verify", withCsrf(browser, proof))))
                     .contains("error=conflict");

@@ -19,6 +19,7 @@ import { formatProviderName, messages } from '../locales/messages'
 import { providerMessages } from '../locales/providers'
 import { recoveryMessages } from '../locales/recovery'
 import { auditMessages } from '../locales/securityAudit'
+import { signupPolicyCopy } from '../locales/signupPolicy'
 import ConfirmAccountAction from './ConfirmAccountAction.vue'
 import MfaSettingsPanel from './MfaSettingsPanel.vue'
 import PortalReloginButton from './PortalReloginButton.vue'
@@ -205,6 +206,7 @@ onMounted(loadConnections)
         <a v-if="developerAccess" class="flow-link" href="/developer/apps">{{ developerMessages['zh-CN'].home }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/catalog">{{ adminMessages['zh-CN'].title }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/providers">{{ providerMessages['zh-CN'].title }}</a>
+        <a v-if="adminAccess" class="flow-link" href="/admin/settings">{{ signupPolicyCopy.title }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/recovery">{{ recovery.admin.title }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/accounts">{{ accountLifecycleMessages['zh-CN'].admin.title }}</a>
         <a v-if="adminAccess" class="flow-link" href="/admin/audit">{{ auditMessages['zh-CN'].title }}</a>

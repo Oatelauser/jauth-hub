@@ -48,11 +48,11 @@ class UpstreamProviderConfiguration {
     UpstreamAccounts upstreamAccounts(
             JdbcTemplate jdbc,
             PasswordEncoder encoder,
-            @Value("${JAUTH_EXTERNAL_SIGNUP_ENABLED:false}") boolean signupEnabled,
+            SignupPolicy signupPolicy,
             @Value("${JAUTH_ACCOUNT_MAIL_POLICY:verified-email}") String mailPolicy,
             UpstreamCatalog catalog) {
         boolean requiresVerifiedEmail = AccountFields.requiresVerifiedEmail(mailPolicy);
-        return new UpstreamAccounts(jdbc, encoder, signupEnabled, requiresVerifiedEmail, catalog::trustVerifiedEmail);
+        return new UpstreamAccounts(jdbc, encoder, signupPolicy, requiresVerifiedEmail, catalog::trustVerifiedEmail);
     }
 
     @Bean

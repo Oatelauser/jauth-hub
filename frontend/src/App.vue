@@ -19,6 +19,7 @@ import { messages } from './locales/messages'
 import { providerMessages } from './locales/providers'
 import { recoveryMessages } from './locales/recovery'
 import { auditMessages } from './locales/securityAudit'
+import { signupPolicyCopy } from './locales/signupPolicy'
 
 const developerTitle = developerMessages['zh-CN'].title
 const recovery = recoveryMessages['zh-CN']
@@ -31,6 +32,7 @@ const AccountSecurityView = defineAsyncComponent(() => import('./pages/AccountSe
 const AccountDeletionView = defineAsyncComponent(() => import('./pages/AccountDeletionView.vue'))
 const AdminAccountsView = defineAsyncComponent(() => import('./pages/AdminAccountsView.vue'))
 const AdminAuditView = defineAsyncComponent(() => import('./pages/AdminAuditView.vue'))
+const AdminSignupPolicyView = defineAsyncComponent(() => import('./pages/AdminSignupPolicyView.vue'))
 
 const pages = [
   { path: '/oauth/consent', title: messages.auth.consent.title, component: ConsentView },
@@ -50,6 +52,7 @@ const pages = [
   { path: '/developer/apps/new', title: developerTitle, component: DeveloperAppsView },
   { path: '/admin/catalog', title: adminMessages['zh-CN'].title, component: AdminCatalogView },
   { path: '/admin/providers', title: providerMessages['zh-CN'].title, component: AdminProvidersView },
+  { path: '/admin/settings', title: signupPolicyCopy.title, component: AdminSignupPolicyView },
   { path: '/admin/recovery', title: recovery.admin.title, component: AdminRecoveryView },
   { path: '/admin/accounts', title: accountLifecycle.admin.title, component: AdminAccountsView },
   { path: '/admin/audit', title: auditMessages['zh-CN'].title, component: AdminAuditView },

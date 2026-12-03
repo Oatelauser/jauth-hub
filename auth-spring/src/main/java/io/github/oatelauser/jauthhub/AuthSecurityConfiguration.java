@@ -181,7 +181,12 @@ class AuthSecurityConfiguration {
                         "/api/developer/apps/{id}/disable",
                         "/api/developer/apps/{id}/enable")
                 .authenticated()
-                .requestMatchers(HttpMethod.GET, "/api/admin/developers", "/api/admin/catalog", "/api/admin/providers")
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/admin/developers",
+                        "/api/admin/catalog",
+                        "/api/admin/providers",
+                        "/api/admin/signup-policy")
                 .hasRole("ADMIN")
                 .requestMatchers(
                         HttpMethod.GET,
@@ -208,6 +213,7 @@ class AuthSecurityConfiguration {
                         HttpMethod.PUT,
                         "/api/admin/developers/{id}",
                         "/api/admin/catalog/scopes/enabled",
+                        "/api/admin/signup-policy",
                         "/api/admin/providers/{id}",
                         "/api/admin/providers/{id}/enabled")
                 .hasRole("ADMIN")

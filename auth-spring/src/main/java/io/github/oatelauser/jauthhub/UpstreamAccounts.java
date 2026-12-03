@@ -1,5 +1,7 @@
 package io.github.oatelauser.jauthhub;
 
+import static io.github.oatelauser.jauthhub.SignupPolicy.Kind.EXTERNAL;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.Set;
@@ -15,19 +17,19 @@ class UpstreamAccounts {
     private static final int MAX_BCRYPT_BYTES = 72;
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
-    private final boolean externalSignupEnabled;
+    private final SignupPolicy signupPolicy;
     private final boolean verifiedEmailRequired;
     private final Predicate<UpstreamIdentity> emailTrust;
 
     UpstreamAccounts(
             JdbcTemplate jdbc,
             PasswordEncoder encoder,
-            boolean externalSignupEnabled,
+            SignupPolicy signupPolicy,
             boolean verifiedEmailRequired,
             Predicate<UpstreamIdentity> emailTrust) {
         this.jdbc = jdbc;
         this.encoder = encoder;
-        this.externalSignupEnabled = externalSignupEnabled;
+        this.signupPolicy = signupPolicy;
         this.verifiedEmailRequired = verifiedEmailRequired;
         this.emailTrust = emailTrust;
     }
@@ -75,10 +77,10 @@ class UpstreamAccounts {
     }
 
     SignupStatus signupStatus(UpstreamIdentity identity) {
-        if (!externalSignupEnabled) {
+        if (!signupPolicy.enabled(EXTERNAL)) {
             return SignupStatus.CLOSED;
         }
-        if (verifiedEmailRequired && trustedVerifiedEmail(identity).isEmpty()) {
+        if (needsLocalEmailProof(identity)) {
             return SignupStatus.VERIFIED_EMAIL_REQUIRED;
         }
         return SignupStatus.ALLOWED;
@@ -109,7 +111,10 @@ class UpstreamAccounts {
     @Transactional(rollbackFor = Exception.class)
     public AccountDirectory.Account create(UpstreamIdentity identity, String username, long providerVersion) {
         requireProviderLocked(identity, providerVersion);
-        enforceSignupPolicy(identity);
+        requireSignupOpen();
+        if (needsLocalEmailProof(identity)) {
+            throw new AccountException(Reason.VERIFIED_EMAIL_REQUIRED);
+        }
         return insertAccountAndIdentity(
                 identity, username, trustedVerifiedEmail(identity).orElse(null));
     }
@@ -118,7 +123,8 @@ class UpstreamAccounts {
     public AccountDirectory.Account createVerified(
             UpstreamIdentity identity, String username, String verifiedEmail, long providerVersion) {
         requireProviderLocked(identity, providerVersion);
-        if (signupStatus(identity) != SignupStatus.VERIFIED_EMAIL_REQUIRED) {
+        requireSignupOpen();
+        if (!needsLocalEmailProof(identity)) {
             throw new AccountException(Reason.VERIFIED_EMAIL_REQUIRED);
         }
         String address = AccountFields.verifiedEmail(verifiedEmail);
@@ -206,20 +212,20 @@ class UpstreamAccounts {
         }
     }
 
-    private void enforceSignupPolicy(UpstreamIdentity identity) {
-        SignupStatus status = signupStatus(identity);
-        if (status == SignupStatus.CLOSED) {
+    private void requireSignupOpen() {
+        if (!signupPolicy.lockEnabled(EXTERNAL)) {
             throw new AccountException(Reason.SIGNUP_CLOSED);
         }
-        if (status == SignupStatus.VERIFIED_EMAIL_REQUIRED) {
-            throw new AccountException(Reason.VERIFIED_EMAIL_REQUIRED);
-        }
+    }
+
+    private boolean needsLocalEmailProof(UpstreamIdentity identity) {
+        return verifiedEmailRequired && trustedVerifiedEmail(identity).isEmpty();
     }
 
     enum SignupStatus {
         /** Signup is enabled and this identity satisfies the mail policy. */
         ALLOWED,
-        /** Signup is disabled by deployment policy. */
+        /** Signup is closed by the current local policy. */
         CLOSED,
         /** The user must prove ownership of an email address to create an account. */
         VERIFIED_EMAIL_REQUIRED

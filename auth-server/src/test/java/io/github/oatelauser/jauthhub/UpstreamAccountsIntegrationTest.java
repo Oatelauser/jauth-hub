@@ -2,6 +2,8 @@ package io.github.oatelauser.jauthhub;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.UUID;
 import java.util.concurrent.BrokenBarrierException;
@@ -31,6 +33,28 @@ class UpstreamAccountsIntegrationTest {
     private static final long DEPLOYED_PROVIDER = 0L;
     private static final long INITIAL_ACCOUNT_VERSION = 0L;
     private static final long CONCURRENCY_TIMEOUT_SECONDS = 10L;
+
+    @Test
+    void closingSignupBeforeFinalWriteStopsImmediateAndVerifiedPaths() {
+        try (var context = database(true, MAIL_REQUIRED, false)) {
+            var accounts = context.getBean(UpstreamAccounts.class);
+            var policy = context.getBean(SignupPolicy.class);
+            var identity = github("5001");
+            assertThat(accounts.signupStatus(identity))
+                    .isEqualTo(UpstreamAccounts.SignupStatus.VERIFIED_EMAIL_REQUIRED);
+            when(policy.lockEnabled(SignupPolicy.Kind.EXTERNAL)).thenReturn(false);
+            assertThatThrownBy(() -> accounts.create(identity, "member", DEPLOYED_PROVIDER))
+                    .isInstanceOfSatisfying(
+                            UpstreamAccounts.AccountException.class,
+                            failure -> assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.SIGNUP_CLOSED));
+            assertThatThrownBy(
+                            () -> accounts.createVerified(identity, "member", "member@example.test", DEPLOYED_PROVIDER))
+                    .isInstanceOfSatisfying(
+                            UpstreamAccounts.AccountException.class,
+                            failure -> assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.SIGNUP_CLOSED));
+            assertThat(accounts.findLocalAccount(identity)).isEmpty();
+        }
+    }
 
     @Test
     void closedSignupStillAllowsExplicitLinkAndDeniesDisabledAccount() {
@@ -226,17 +250,21 @@ class UpstreamAccountsIntegrationTest {
                 .migrate();
         var jdbc = new JdbcTemplate(dataSource);
         var encoder = new BCryptPasswordEncoder();
+        var policy = mock(SignupPolicy.class);
+        when(policy.enabled(SignupPolicy.Kind.EXTERNAL)).thenReturn(signup);
+        when(policy.lockEnabled(SignupPolicy.Kind.EXTERNAL)).thenReturn(signup);
         var context = new AnnotationConfigApplicationContext();
         context.register(TransactionSupport.class);
         context.registerBean(JdbcTemplate.class, () -> jdbc);
         context.registerBean(PasswordEncoder.class, () -> encoder);
         context.registerBean(PlatformTransactionManager.class, () -> new JdbcTransactionManager(dataSource));
+        context.registerBean(SignupPolicy.class, () -> policy);
         context.registerBean(
                 UpstreamAccounts.class,
                 () -> new UpstreamAccounts(
                         jdbc,
                         encoder,
-                        signup,
+                        policy,
                         mail,
                         identity -> trust
                                 && UpstreamProviderConfiguration.GOOGLE.equals(identity.providerId())

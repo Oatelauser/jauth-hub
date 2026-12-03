@@ -43,6 +43,8 @@ class MfaBrowserIntegrationTest {
     private static final String ADMIN_ACCOUNTS = "/api/admin/accounts/";
     private static final String DELETION = "/api/account/deletion";
     private static final String AUDIT = "/api/admin/audit";
+    private static final String SIGNUP_POLICY = "/api/admin/signup-policy";
+    private static final String LOCAL_REGISTRATION = "/api/session/registration";
     private static final String BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final int SYMBOL_BITS = 5;
     private static final int STEP_SECONDS = 30;
@@ -107,6 +109,66 @@ class MfaBrowserIntegrationTest {
             assertThat(location(login(browser, ADMIN))).isEqualTo("/auth/mfa");
             assertThat(location(verifyRecovery(browser, recovery))).contains("error=bad_code");
             assertThat(get(browser, SETTINGS).statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void administratorsChangeSignupIndependentlyAfterCompletingMfa() throws Exception {
+        try (var admin = browser();
+                var member = browser();
+                var visitor = browser()) {
+            assertThat(get(visitor, SIGNUP_POLICY).statusCode()).isEqualTo(401);
+            assertThat(location(login(member, USER))).isEqualTo(LOGGED_IN);
+            assertThat(get(member, SIGNUP_POLICY).statusCode()).isEqualTo(403);
+            assertThat(location(login(admin, ADMIN))).isEqualTo("/auth/mfa/setup");
+            assertThat(get(admin, SIGNUP_POLICY).statusCode()).isEqualTo(401);
+            String interaction = (String) json(get(admin, MFA)).get(INTERACTION_ID);
+            enroll(admin, interaction);
+            assertThat(location(submit(admin, MFA + "/complete", Map.of(INTERACTION_ID, interaction))))
+                    .isEqualTo(LOGGED_IN);
+
+            var initial = get(admin, SIGNUP_POLICY);
+            assertThat(initial.headers().firstValue("Cache-Control")).hasValue("no-store");
+            var initialPolicy = JSONObjectUtils.getJSONObject(json(initial), "data");
+            assertThat(initialPolicy).containsEntry("emailRequired", false).containsEntry("developersOpen", false);
+            var signup = JSONObjectUtils.getJSONObject(initialPolicy, "signup");
+            assertThat(JSONObjectUtils.getJSONObject(signup, "local")).containsEntry("enabled", false);
+            assertThat(JSONObjectUtils.getJSONObject(signup, "external")).containsEntry("enabled", false);
+            var noCsrf = request(SIGNUP_POLICY)
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(
+                            "{\"kind\":\"local\",\"enabled\":true,\"expectedVersion\":0}"))
+                    .build();
+            assertThat(admin.send(noCsrf, HttpResponse.BodyHandlers.discarding())
+                            .statusCode())
+                    .isEqualTo(403);
+
+            var stale = providerJson(
+                    admin, SIGNUP_POLICY, "PUT", Map.of("expectedVersion", 1, "kind", "local", "enabled", true));
+            assertThat(stale.statusCode()).isEqualTo(409);
+            var update = providerJson(
+                    admin, SIGNUP_POLICY, "PUT", Map.of("expectedVersion", 0, "kind", "local", "enabled", true));
+            assertThat(update.statusCode()).isEqualTo(200);
+            var policy = JSONObjectUtils.getJSONObject(JSONObjectUtils.getJSONObject(json(update), "data"), "signup");
+            assertThat(JSONObjectUtils.getJSONObject(policy, "local")).containsEntry("enabled", true);
+            assertThat(JSONObjectUtils.getJSONObject(policy, "external")).containsEntry("enabled", false);
+            assertThat(json(get(visitor, LOCAL_REGISTRATION))).containsEntry("enabled", true);
+            assertThat(submit(visitor, LOCAL_REGISTRATION, Map.of("username", "new-local", "password", password))
+                            .statusCode())
+                    .isEqualTo(201);
+            var close = providerJson(
+                    admin, SIGNUP_POLICY, "PUT", Map.of("expectedVersion", 1, "kind", "local", "enabled", false));
+            assertThat(close.statusCode()).isEqualTo(200);
+            assertThat(json(get(visitor, LOCAL_REGISTRATION))).containsEntry("enabled", false);
+            assertThat(submit(visitor, LOCAL_REGISTRATION, Map.of("username", "late-local", "password", password))
+                            .statusCode())
+                    .isEqualTo(403);
+            var external = providerJson(
+                    admin, SIGNUP_POLICY, "PUT", Map.of("expectedVersion", 2, "kind", "external", "enabled", true));
+            assertThat(external.statusCode()).isEqualTo(200);
+            assertThat(json(get(visitor, LOCAL_REGISTRATION))).containsEntry("enabled", false);
+            assertThat(get(admin, AUDIT).body())
+                    .contains("signup.local.opened", "signup.local.closed", "signup.external.opened");
         }
     }
 

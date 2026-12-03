@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
         assignableTypes = {
             DeveloperPortalController.class,
             AdminClientCatalogController.class,
-            UpstreamProviderAdminController.class
+            UpstreamProviderAdminController.class,
+            SignupPolicyAdminController.class
         })
 final class ClientRegistryAdvice {
 

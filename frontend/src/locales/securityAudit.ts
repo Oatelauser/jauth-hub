@@ -36,6 +36,10 @@ export const auditMessages = {
       'provider.updated': '更新登录提供方',
       'provider.enabled': '启用登录提供方',
       'provider.disabled': '停用登录提供方',
+      'signup.local.opened': '开放本地注册',
+      'signup.local.closed': '关闭本地注册',
+      'signup.external.opened': '开放第三方开户',
+      'signup.external.closed': '关闭第三方开户',
     },
   },
   'en-US': {
@@ -75,6 +79,10 @@ export const auditMessages = {
       'provider.updated': 'Updated a sign-in provider',
       'provider.enabled': 'Enabled a sign-in provider',
       'provider.disabled': 'Disabled a sign-in provider',
+      'signup.local.opened': 'Opened local registration',
+      'signup.local.closed': 'Closed local registration',
+      'signup.external.opened': 'Opened external signup',
+      'signup.external.closed': 'Closed external signup',
     },
   },
 } as const
