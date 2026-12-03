@@ -56,12 +56,12 @@ final class MfaBrowserFlow {
             redirect(response, Page.CHALLENGE);
             return;
         }
-        if (account.admin()) {
+        if (accounts.requiresMfaEnrollment(account)) {
             begin(request, account, Stage.REQUIRED_SETUP, false, LIFETIME);
             redirect(response, Page.SETUP);
             return;
         }
-        finishLogin(request, response, account, remember);
+        finishLogin(request, response, account, remember, false);
     }
 
     boolean startSettings(HttpServletRequest request, Authentication authentication) {
@@ -154,7 +154,7 @@ final class MfaBrowserFlow {
         } else if (flow.settings()) {
             redirect(response, Page.ACCOUNT);
         } else {
-            finishLogin(request, response, account, flow.remember());
+            finishLogin(request, response, account, flow.remember(), true);
         }
     }
 
@@ -171,8 +171,9 @@ final class MfaBrowserFlow {
             HttpServletRequest request,
             HttpServletResponse response,
             AccountDirectory.Account account,
-            boolean remember) {
-        accounts.establish(request, response, account, remember);
+            boolean remember,
+            boolean mfaVerified) {
+        accounts.establish(request, response, account, remember, mfaVerified);
         BrowserAuthorizationJourney.finishLogin(request, response);
     }
 

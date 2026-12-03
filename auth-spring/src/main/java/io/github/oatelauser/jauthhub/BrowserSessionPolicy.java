@@ -12,6 +12,7 @@ record BrowserSessionPolicy(
         @DefaultValue("30d") Duration rememberedAbsolute,
         @DefaultValue("15m") Duration adminIdle,
         @DefaultValue("8h") Duration adminAbsolute,
+        @DefaultValue("true") boolean adminMfaRequired,
         @DefaultValue("5m") Duration sensitiveFreshness) {
 
     BrowserSessionPolicy {

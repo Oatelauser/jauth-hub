@@ -26,6 +26,7 @@ final class BrowserAccountSessions {
     private static final String ADMIN_ROLE = "ROLE_ADMIN";
     private static final String USER_ROLE = "ROLE_USER";
     private static final String FULL_SIGN_IN = "FACTOR_JAUTH_SIGN_IN";
+    private static final String ADMIN_MFA_SKIPPED = "adminMfaSkipped";
 
     private final AccountDirectory accounts;
     private final BrowserSessionPolicy policy;
@@ -42,6 +43,10 @@ final class BrowserAccountSessions {
         return accounts.activeAccount(id);
     }
 
+    boolean requiresMfaEnrollment(Account account) {
+        return account.admin() && policy.adminMfaRequired();
+    }
+
     String currentId(HttpServletRequest request) {
         var saved = sessions.loadDeferredContext(request).get().getAuthentication();
         if (saved instanceof UsernamePasswordAuthenticationToken local && isCurrent(local, Instant.now())) {
@@ -56,6 +61,9 @@ final class BrowserAccountSessions {
                 || !(local.getDetails() instanceof Map<?, ?> details)) {
             return false;
         }
+        if (policy.adminMfaRequired() && details.containsKey(ADMIN_MFA_SKIPPED)) {
+            return false;
+        }
         boolean admin = local.getAuthorities().stream().anyMatch(role -> ADMIN_ROLE.equals(role.getAuthority()));
         return activeAccount(local.getName())
                 .filter(account ->
@@ -67,7 +75,12 @@ final class BrowserAccountSessions {
         return AccountSecurityVersion.read(authentication.getDetails());
     }
 
-    void establish(HttpServletRequest request, HttpServletResponse response, Account account, boolean remember) {
+    void establish(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Account account,
+            boolean remember,
+            boolean mfaVerified) {
         var roles = new ArrayList<>(
                 account.admin()
                         ? AuthorityUtils.createAuthorityList(USER_ROLE, ADMIN_ROLE)
@@ -78,13 +91,18 @@ final class BrowserAccountSessions {
                 FactorGrantedAuthority.withAuthority(FULL_SIGN_IN).issuedAt(now).build());
         var authentication = UsernamePasswordAuthenticationToken.authenticated(account.id(), null, roles);
         var lifetime = policy.absolute(account.admin(), remember);
-        authentication.setDetails(new HashMap<>(Map.of(
+        var details = new HashMap<>(Map.of(
                 BrowserSessionLifetimeFilter.AUTH_TIME,
                 now.toString(),
                 SESSION_DEADLINE,
                 now.plus(lifetime).toString(),
                 AccountSecurityVersion.KEY,
-                Long.toString(account.version()))));
+                Long.toString(account.version())));
+        // Mark skipped MFA so restoring the requirement also invalidates these persisted sessions.
+        if (account.admin() && !mfaVerified) {
+            details.put(ADMIN_MFA_SKIPPED, "true");
+        }
+        authentication.setDetails(details);
         if (remember && !account.admin()) {
             request.setAttribute(PERSIST_COOKIE_FOR, Math.toIntExact(lifetime.toSeconds()));
         }

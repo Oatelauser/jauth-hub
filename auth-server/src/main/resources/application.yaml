@@ -1,6 +1,8 @@
 jauth:
   issuer: ${JAUTH_ISSUER:http://localhost:5173}
   data-dir: ${JAUTH_DATA_DIR:./data}
+  session:
+    admin-mfa-required: ${JAUTH_ADMIN_MFA_REQUIRED:true}
   restore:
     maintenance: ${JAUTH_RESTORE_MAINTENANCE:false}
   signing-key-file: ${JAUTH_SIGNING_KEY_FILE:}

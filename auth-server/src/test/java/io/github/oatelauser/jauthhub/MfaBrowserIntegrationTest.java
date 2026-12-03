@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,16 +64,22 @@ class MfaBrowserIntegrationTest {
         Path user = scratch.resolve("user.properties");
         Files.writeString(admin, "username=" + ADMIN + "\npasswordHash=" + hash + "\n");
         Files.writeString(user, "username=" + USER + "\npasswordHash=" + hash + "\n");
-        app = (ServletWebServerApplicationContext) SpringApplication.run(
-                AuthServerApplication.class,
+        startApplication();
+    }
+
+    private void startApplication(String... overrides) {
+        var args = new ArrayList<>(List.of(
                 "--server.port=0",
                 "--jauth.data-dir=" + scratch.toAbsolutePath().toString().replace('\\', '/'),
-                "--JAUTH_ADMIN_BOOTSTRAP_FILE=" + admin,
-                "--JAUTH_LOCAL_ACCOUNT_FILE=" + user,
+                "--JAUTH_ADMIN_BOOTSTRAP_FILE=" + scratch.resolve("admin.properties"),
+                "--JAUTH_LOCAL_ACCOUNT_FILE=" + scratch.resolve("user.properties"),
                 "--JAUTH_ACCOUNT_MAIL_POLICY=no-mail",
                 "--JAUTH_GITHUB_CLIENT_ID=deployment-test-client",
                 "--JAUTH_GITHUB_CLIENT_SECRET=" + deployedSecret,
-                "--spring.main.banner-mode=off");
+                "--spring.main.banner-mode=off"));
+        args.addAll(List.of(overrides));
+        app = (ServletWebServerApplicationContext)
+                SpringApplication.run(AuthServerApplication.class, args.toArray(String[]::new));
     }
 
     @AfterEach
@@ -109,6 +116,54 @@ class MfaBrowserIntegrationTest {
             assertThat(location(login(browser, ADMIN))).isEqualTo("/auth/mfa");
             assertThat(location(verifyRecovery(browser, recovery))).contains("error=bad_code");
             assertThat(get(browser, SETTINGS).statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void administratorCanEnrollAndMustThenVerifyWhenMandatoryEnrollmentIsDisabled() throws Exception {
+        stop();
+        startApplication("--JAUTH_ADMIN_MFA_REQUIRED=false");
+        String recovery;
+        try (var admin = browser()) {
+            var signedIn = login(admin, ADMIN);
+            assertThat(location(signedIn)).isEqualTo(LOGGED_IN);
+            assertThat(signedIn.headers().allValues("Set-Cookie")).noneMatch(cookie -> cookie.contains("Max-Age="));
+            assertThat(get(admin, MANAGE_PROVIDERS).statusCode()).isEqualTo(200);
+            assertThat(json(get(admin, SETTINGS))).containsEntry("enrolled", false);
+
+            var setup = submit(admin, SETTINGS + "/start", Map.of("password", password));
+            assertThat(location(setup)).isEqualTo("/auth/mfa/setup");
+            var interaction = json(get(admin, MFA));
+            assertThat(interaction).containsEntry("stage", "setup");
+            String id = (String) interaction.get(INTERACTION_ID);
+            recovery = enroll(admin, id);
+            assertThat(location(submit(admin, MFA + "/complete", Map.of(INTERACTION_ID, id))))
+                    .isEqualTo("/account/connections");
+            assertThat(json(get(admin, SETTINGS))).containsEntry("enrolled", true);
+        }
+        try (var admin = browser()) {
+            assertThat(location(login(admin, ADMIN))).isEqualTo("/auth/mfa");
+            assertThat(get(admin, MANAGE_PROVIDERS).statusCode()).isEqualTo(401);
+            assertThat(location(verifyRecovery(admin, recovery))).isEqualTo(LOGGED_IN);
+            assertThat(get(admin, MANAGE_PROVIDERS).statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    void reEnablingMandatoryMfaRejectsExistingPasswordOnlyAdministratorSession() throws Exception {
+        stop();
+        startApplication("--JAUTH_ADMIN_MFA_REQUIRED=false");
+        try (var admin = browser();
+                var member = browser()) {
+            assertThat(location(login(admin, ADMIN))).isEqualTo(LOGGED_IN);
+            assertThat(location(login(member, USER))).isEqualTo(LOGGED_IN);
+            assertThat(get(admin, MANAGE_PROVIDERS).statusCode()).isEqualTo(200);
+
+            stop();
+            startApplication();
+            assertThat(get(admin, MANAGE_PROVIDERS).statusCode()).isEqualTo(401);
+            assertThat(get(member, SETTINGS).statusCode()).isEqualTo(200);
+            assertThat(location(login(admin, ADMIN))).isEqualTo("/auth/mfa/setup");
         }
     }
 
