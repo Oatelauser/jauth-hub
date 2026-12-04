@@ -127,6 +127,22 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+      - name: Build and verify the embedded Maven candidate
+        if: github.ref_type != 'tag'
+        run: |
+          python3 scripts/package-embedded.py target/embedded-maven --offline
+          python3 scripts/verify-embedded-consumer.py target/embedded-maven --seed-maven-cache "$HOME/.m2/repository"
+          (cd target/embedded-maven && sha256sum --check --strict SHA256SUMS)
+
+      - uses: actions/upload-artifact@v6
+        if: github.ref_type != 'tag'
+        with:
+          name: jauth-hub-embedded-maven
+          path: target/embedded-maven
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
   stage-github-release:
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     needs: linux-amd64
