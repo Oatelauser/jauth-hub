@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CompletableFuture;
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -101,6 +103,37 @@ class UpstreamAccountsIntegrationTest {
                             UpstreamAccounts.AccountException.class,
                             failure ->
                                     assertThat(failure.reason()).isEqualTo(UpstreamAccounts.Reason.ACCOUNT_DISABLED));
+        }
+    }
+
+    @Test
+    void localPasswordProofRemainsRequiredWhenHostStateIsUnavailable() {
+        String hostAccountId = "local-password-owner";
+        var source = mock(HostAccountStateSource.class);
+        when(source.lookup(hostAccountId))
+                .thenReturn(Optional.of(new HostAccountStateSource.State(true, INITIAL_ACCOUNT_VERSION)));
+        try (var context = database(false, NO_MAIL, false, source)) {
+            var service = context.getBean(UpstreamAccounts.class);
+            var jdbc = context.getBean(JdbcTemplate.class);
+            var encoder = context.getBean(PasswordEncoder.class);
+            String accountId = UUID.randomUUID().toString();
+            String password = UUID.randomUUID().toString();
+            jdbc.update(
+                    "insert into jauth_local_account (id, username, enabled, password_hash) values (?, ?, true, ?)",
+                    accountId,
+                    "linked-local-account",
+                    encoder.encode(password));
+            jdbc.update("""
+                    insert into jauth_host_account (local_account_id, host_account_id, host_revision, host_enabled)
+                    values (?, ?, ?, true)
+                    """, accountId, hostAccountId, INITIAL_ACCOUNT_VERSION);
+
+            assertThat(service.passwordMatches(accountId, password)).isTrue();
+            when(source.lookup(hostAccountId)).thenThrow(new IllegalStateException("Fixture host state unavailable"));
+
+            assertThat(service.hasLocalPassword(accountId)).isTrue();
+            assertThat(service.canConfirmWithPassword(accountId)).isTrue();
+            assertThat(service.passwordMatches(accountId, password)).isFalse();
         }
     }
 
@@ -242,6 +275,11 @@ class UpstreamAccountsIntegrationTest {
     }
 
     private static AnnotationConfigApplicationContext database(boolean signup, boolean mail, boolean trust) {
+        return database(signup, mail, trust, null);
+    }
+
+    private static AnnotationConfigApplicationContext database(
+            boolean signup, boolean mail, boolean trust, HostAccountStateSource source) {
         var dataSource = new DriverManagerDataSource(
                 "jdbc:h2:mem:upstream-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
         Flyway.configure()
@@ -259,6 +297,17 @@ class UpstreamAccountsIntegrationTest {
         context.registerBean(JdbcTemplate.class, () -> jdbc);
         context.registerBean(PasswordEncoder.class, () -> encoder);
         context.registerBean(PlatformTransactionManager.class, () -> new JdbcTransactionManager(dataSource));
+        context.registerBean(HostAccountAuthority.class, () -> {
+            var sources = new StaticListableBeanFactory();
+            if (source != null) {
+                sources.addBean("hostAccountStateSource", source);
+            }
+            return new HostAccountAuthority(
+                    jdbc,
+                    context.getBean(PlatformTransactionManager.class),
+                    new AccountAccessRevocation(jdbc),
+                    sources.getBeanProvider(HostAccountStateSource.class));
+        });
         context.registerBean(SignupPolicy.class, () -> policy);
         context.registerBean(
                 UpstreamAccounts.class,
@@ -266,7 +315,7 @@ class UpstreamAccountsIntegrationTest {
                         jdbc,
                         encoder,
                         policy,
-                        localAuthority(jdbc),
+                        context.getBean(HostAccountAuthority.class),
                         mock(HostAccountPasswordProof.class),
                         mail,
                         identity -> trust

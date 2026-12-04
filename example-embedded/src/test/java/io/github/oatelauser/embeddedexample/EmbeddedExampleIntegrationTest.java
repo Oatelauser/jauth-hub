@@ -89,6 +89,7 @@ class EmbeddedExampleIntegrationTest {
     void servesTheHostAndAuthorizationServerInOneJvmWithIndependentSessions() throws Exception {
         var origins = localOrigins();
         String password = UUID.randomUUID().toString();
+        String resourceSecretWithReservedCharacters = UUID.randomUUID() + "+/%=";
         Path account = createLocalAccount(password);
         Path ui = createUi();
         var cookies = new CookieManager();
@@ -106,7 +107,7 @@ class EmbeddedExampleIntegrationTest {
                             "--example-embedded.auth-ui-directory=" + ui,
                             "--example-embedded.account-file=" + account,
                             "--example-embedded.web-client-secret=" + UUID.randomUUID(),
-                            "--example-embedded.resource-client-secret=" + UUID.randomUUID())) {
+                            "--example-embedded.resource-client-secret=" + resourceSecretWithReservedCharacters)) {
                 assertThat(host.getBean(EmbeddedAuthServer.class).port())
                         .isEqualTo(origins.auth().getPort());
                 assertThat(host.getBeansOfType(JdbcTemplate.class)).isEmpty();

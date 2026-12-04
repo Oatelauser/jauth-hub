@@ -10,7 +10,7 @@
 ./mvnw -B -ntp verify
 (cd frontend && npm ci && npm run typecheck && npm run build)
 docker pull --platform linux/amd64 docker.io/library/eclipse-temurin:25-jre-noble
-version=0.1.0
+version=0.2.0
 bash scripts/package-jvm.sh "$version" "auth-server/target/auth-server-$version.jar" frontend/dist target/jvm-release
 bash scripts/smoke-jvm-package.sh "$version" target/jvm-release
 ```
@@ -19,12 +19,12 @@ bash scripts/smoke-jvm-package.sh "$version" target/jvm-release
 
 ## 安装镜像与前端
 
-从 [GitHub Release](https://github.com/Oatelauser/jauth-hub/releases/tag/v0.1.0) 获取产物和 `BUILD-INFO.txt`。该文件记录源码提交、构建平台和镜像版本摘要。有注册表访问权限的部署环境也可按其中的 `Registry image` 使用 `docker pull`，然后将下文 `docker run` 的镜像参数替换成该摘要引用。
+从 [GitHub Release](https://github.com/Oatelauser/jauth-hub/releases/tag/v0.2.0) 获取产物和 `BUILD-INFO.txt`。该文件记录源码提交、构建平台和镜像版本摘要。有注册表访问权限的部署环境也可按其中的 `Registry image` 使用 `docker pull`，然后将下文 `docker run` 的镜像参数替换成该摘要引用。
 
 离线部署时，将整个产物目录带到部署主机，并预先准备 [Nginx 路由示例](../deploy/nginx/jauth-locations.conf)。在产物目录验证摘要，加载镜像并提取前端文件。
 
 ```bash
-version=0.1.0
+version=0.2.0
 sha256sum -c SHA256SUMS
 docker image load -i "jauth-hub-$version-linux-amd64-image.tar.gz"
 sudo install -d -m 0755 /srv/jauth/frontend

@@ -103,7 +103,7 @@ jobs:
           bash scripts/smoke-jvm-package.sh "$version" target/jvm-release
           {
               printf 'Source: %s\nWorkflow: %s/%s/actions/runs/%s\n' \
-                  "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+                  "$(git rev-parse HEAD)" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
               java --version
               node --version
               npm --version
@@ -118,6 +118,26 @@ jobs:
               print("{name}: {tests} tests, {failures} failures, {errors} errors, {skipped} skipped".format(**suite.attrib))
           PY
           } > target/jvm-release/BUILD-INFO.txt
+
+      - name: Package and verify the stable embedded archive
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          archive=jauth-hub-$version-embedded-maven.tar.gz
+          python3 scripts/package-embedded.py target/embedded-maven --offline --release-tag "$GITHUB_REF_NAME"
+          tar -C target/embedded-maven -czf "target/jvm-release/$archive" .
+          mkdir target/embedded-extracted
+          tar -xzf "target/jvm-release/$archive" -C target/embedded-extracted
+          (cd target/embedded-extracted && sha256sum --check --strict SHA256SUMS)
+          python3 scripts/verify-embedded-consumer.py target/embedded-extracted --seed-maven-cache "$HOME/.m2/repository" \
+              | tee target/embedded-consumer.log
+          grep '^Standalone consumer passed ' target/embedded-consumer.log >> target/jvm-release/BUILD-INFO.txt
+          (
+              cd target/jvm-release
+              sha256sum -- "$archive" >> SHA256SUMS
+              sha256sum --check --strict SHA256SUMS
+          )
 
       - uses: actions/upload-artifact@v6
         with:
@@ -180,6 +200,7 @@ jobs:
         run: |
           release_dir=target/jvm-release
           version=${GITHUB_REF_NAME#v}
+          [[ -s "$release_dir/jauth-hub-$version-embedded-maven.tar.gz" ]]
           (cd "$release_dir" && sha256sum --check --strict SHA256SUMS)
           local_image=localhost/jauth-hub:$version
           image=ghcr.io/${GITHUB_REPOSITORY,,}:$version

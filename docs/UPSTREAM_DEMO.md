@@ -32,14 +32,14 @@ $env:JAUTH_DATA_DIR = './data/upstream-demo'
 $env:JAUTH_DB_URL = 'jdbc:h2:file:./data/upstream-demo/jauth'
 $env:JAUTH_ACCOUNT_MAIL_POLICY = 'no-mail'
 $env:JAUTH_EXTERNAL_SIGNUP_ENABLED = 'true'
-java -jar auth-server/target/auth-server-0.1.0.jar
+java -jar auth-server/target/auth-server-0.2.0.jar
 ```
 
 ```sh
 export JAUTH_ISSUER=http://127.0.0.1:5173 JAUTH_DATA_DIR=./data/upstream-demo
 export JAUTH_DB_URL=jdbc:h2:file:./data/upstream-demo/jauth
 export JAUTH_ACCOUNT_MAIL_POLICY=no-mail JAUTH_EXTERNAL_SIGNUP_ENABLED=true
-java -jar auth-server/target/auth-server-0.1.0.jar
+java -jar auth-server/target/auth-server-0.2.0.jar
 ```
 
 也可以用管理员账号登录，从「管理控制台 → 登录提供方」新增并启用提供方。使用这一方式时，省略相同提供方的环境变量配置，登录页重新打开就会显示新入口。环境变量配置的提供方在管理页显示为只读。本地演示可在启动前设置 `JAUTH_ADMIN_MFA_REQUIRED=false`，允许还未绑定验证器的管理员完成密码认证后登录。[管理和绑定说明](UPSTREAM_SIGN_IN.md)

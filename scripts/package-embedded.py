@@ -1,4 +1,4 @@
-"""Assemble a commit-specific Maven file repository and its embedded frontend."""
+"""Assemble an embedded Maven file repository, frontend, and standalone example."""
 
 import argparse
 import hashlib
@@ -31,15 +31,20 @@ def checkout_snapshot(source, commit):
         snapshot.extractall(source)
 
 
-def set_candidate_version(source, commit):
-    ET.register_namespace("", MAVEN_NAMESPACE)
-    ET.register_namespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
+def bundle_version(source, commit, release_tag):
     parent_pom = source / "pom.xml"
     parent = ET.parse(parent_pom)
     version_element = parent.find("m:version", NAMESPACES)
     if version_element is None or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", version_element.text or ""):
         raise ValueError("The JAuth reactor must declare a concrete Maven version")
     base_version = version_element.text
+    if release_tag is not None:
+        if release_tag != f"v{base_version}":
+            raise ValueError(f"Release tag {release_tag} does not match reactor version {base_version}")
+        return base_version
+
+    ET.register_namespace("", MAVEN_NAMESPACE)
+    ET.register_namespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
     # Keep nested Maven paths usable under the Windows path limit. BUILD-INFO carries the full SHA.
     version = f"{base_version.removesuffix('-SNAPSHOT')}-embed.g{commit[:16]}"
     version_element.text = version
@@ -123,20 +128,36 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--frontend", type=Path, default=ROOT / "frontend" / "dist")
     parser.add_argument("--offline", action="store_true", help="Use the already populated Maven cache for packaging")
+    parser.add_argument("--release-tag", help="Use the stable reactor version for a matching local Git tag")
     args = parser.parse_args()
     output = args.output.resolve()
     if output.exists():
         parser.error(f"Choose a new output directory: {output}")
     if not (args.frontend / "index.html").is_file():
-        parser.error("Build the Vue frontend before assembling the candidate")
+        parser.error("Build the Vue frontend before assembling the bundle")
 
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    if args.release_tag is not None:
+        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.release_tag):
+            parser.error("--release-tag requires a vMAJOR.MINOR.PATCH tag")
+        tag_commit = subprocess.run(
+            ["git", "rev-parse", "--verify", f"refs/tags/{args.release_tag}^{{commit}}"],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+        if tag_commit.returncode != 0 or tag_commit.stdout.strip() != commit:
+            parser.error("--release-tag must point to HEAD")
+
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="embed-", dir=output.parent) as directory:
         source = Path(directory) / "source"
-        staging = Path(directory) / "candidate"
+        staging = Path(directory) / "bundle"
         checkout_snapshot(source, commit)
-        version = set_candidate_version(source, commit)
+        try:
+            version = bundle_version(source, commit, args.release_tag)
+        except ValueError as error:
+            parser.error(str(error))
         package_modules(source, args.offline)
         assemble_bundle(staging, source, version, commit, args.frontend.resolve())
         staging.rename(output)

@@ -78,12 +78,17 @@ class UpstreamAccounts {
     }
 
     boolean canConfirmWithPassword(String localAccountId) {
-        // Ownership still requires proof while the host verifier is unavailable.
+        // Losing access to the host does not remove the requirement to verify ownership.
         return hostManagedPassword(localAccountId) || hasLocalPassword(localAccountId);
     }
 
     boolean hasLocalPassword(String localAccountId) {
-        return passwordHash(localAccountId).isPresent();
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists (
+                    select 1 from jauth_local_account
+                    where id = ? and enabled = true and password_hash is not null
+                )
+                """, Boolean.class, localAccountId));
     }
 
     boolean hostManagedPassword(String localAccountId) {

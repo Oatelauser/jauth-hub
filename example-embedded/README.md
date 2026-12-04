@@ -23,7 +23,7 @@ export EMBEDDED_AUTH_ACCOUNT_FILE="$PWD/data/embedded-example/account.properties
 export EMBEDDED_AUTH_UI_DIR="$PWD/frontend/dist"
 export EMBEDDED_WEB_CLIENT_SECRET="$(openssl rand -hex 32)"
 export EMBEDDED_RESOURCE_CLIENT_SECRET="$(openssl rand -hex 32)"
-java -jar example-embedded/target/example-embedded-0.1.0.jar
+java -jar example-embedded/target/example-embedded-0.2.0.jar
 ```
 
 PowerShell 中可引用已有的账号文件，并使用 .NET 产生两份独立客户端密钥。[账号文件格式](../docs/LOCAL_ACCOUNT_SETUP.md)
@@ -33,7 +33,7 @@ $env:EMBEDDED_AUTH_ACCOUNT_FILE = 'C:/path/to/account.properties'
 $env:EMBEDDED_AUTH_UI_DIR = (Resolve-Path frontend/dist).Path
 $env:EMBEDDED_WEB_CLIENT_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 $env:EMBEDDED_RESOURCE_CLIENT_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-java -jar example-embedded/target/example-embedded-0.1.0.jar
+java -jar example-embedded/target/example-embedded-0.2.0.jar
 ```
 
 打开 `http://localhost:8081`，点击「使用 JAuth Hub 登录」。在认证中心登录并保留 `example.read` 后，页面返回工作台，展示认证中心发行者与用户主体。另开 [已授权应用](http://127.0.0.1:8082/account/apps) 页面撤销应用授权，刷新工作台资料应返回 HTTP 401。启动示例时只需运行上述一个 JAR。

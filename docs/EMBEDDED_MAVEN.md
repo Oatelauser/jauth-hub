@@ -1,12 +1,12 @@
 # 嵌入版 Maven 接入
 
-在对应提交的 GitHub Actions 运行记录中下载 `jauth-hub-embedded-maven` 并解压。包内的 `repository/` 提供 JAuth Maven 构件，`frontend/` 提供已构建的认证页面，`example/` 是可单独构建的 Spring Boot 4.2 宿主示例。使用 Java 25 和 Maven。Spring Boot、数据库驱动及其他第三方依赖仍通过宿主配置的 Maven 仓库获取，例如 Maven Central。 [GitHub Actions](https://github.com/Oatelauser/jauth-hub/actions)
+从 GitHub Release 下载 `jauth-hub-0.2.0-embedded-maven.tar.gz` 和发行页的 `SHA256SUMS`。核对压缩包的 SHA-256 后解压到单独的目录。包内的 `repository/` 提供 JAuth Maven 构件，`frontend/` 提供已构建的认证页面，`example/` 是可单独构建的 Spring Boot 4.2 宿主示例。使用 Java 25 和 Maven。Spring Boot、数据库驱动及其他第三方依赖仍通过宿主配置的 Maven 仓库获取，例如 Maven Central。 [GitHub Release](https://github.com/Oatelauser/jauth-hub/releases/tag/v0.2.0)
 
-`BUILD-INFO.txt` 的 `Version:` 一行给出完整候选版本，`Source:` 记录完整提交 SHA。候选版本使用提交 SHA 的前 16 位。Windows 若提示路径过长，可解压到靠近盘符根目录的位置。接入宿主时固定这个版本，并保留对应的构件包。
+`BUILD-INFO.txt` 的 `Version:` 记录 Maven 版本，`Source:` 记录完整提交 SHA。正式发行使用 `0.2.0`，分支候选版使用带提交标识的版本并由 GitHub Actions 提供。Windows 若提示路径过长，可解压到靠近盘符根目录的位置。接入宿主时固定版本并保留对应构件包。 [GitHub Actions](https://github.com/Oatelauser/jauth-hub/actions)
 
 ## 验证并运行样例
 
-从解压根目录校验文件，再给 Maven 指定本地文件仓库。示例的集成测试运行宿主和认证服务，验证 OIDC 登录、宿主账号接入、令牌撤销及 Starter 的生命周期。也可以使用示例随附的 Maven Wrapper，把 `mvn` 或 `mvn.cmd` 换成 `sh example/mvnw` 或 `.\example\mvnw.cmd`。
+从解压根目录校验文件，再给 Maven 指定本地文件仓库。示例的集成测试运行宿主和认证服务，验证 OIDC 登录、宿主账号接入、令牌撤销。另有一套测试验证 Starter 的自动配置和生命周期。也可以使用示例随附的 Maven Wrapper，把 `mvn` 或 `mvn.cmd` 换成 `sh example/mvnw` 或 `.\example\mvnw.cmd`。
 
 Linux
 
@@ -52,7 +52,7 @@ mvn.cmd -f example/pom.xml package
 java -jar example/target/example-embedded.jar
 ```
 
-打开宿主工作台，点击「使用 JAuth Hub 登录」，在认证页完成登录并保留 `example.read` 权限。返回工作台后可以查看账号主体与发行者。宿主和认证服务共用应用 JVM，默认分别使用 `localhost:8081` 和 `127.0.0.1:8082`，通过不同主机名隔离浏览器 Cookie。 [宿主工作台](http://localhost:8081)
+打开宿主工作台，点击「使用 JAuth Hub 登录」，在认证页完成登录并保留 `example.read` 权限。返回工作台后可以查看账号主体与发行者。工作台手动注册 `EmbeddedAuthServer` Bean，演示宿主控制认证实例的方式。宿主和认证服务共用 JVM，默认分别使用 `localhost:8081` 和 `127.0.0.1:8082`，通过不同主机名隔离浏览器 Cookie。 [宿主工作台](http://localhost:8081)
 
 ## 在自己的项目中使用
 
@@ -60,7 +60,7 @@ java -jar example/target/example-embedded.jar
 
 ```xml
 <properties>
-  <jauth.version>0.1.0-embed.gREPLACE_WITH_16_HEX</jauth.version>
+  <jauth.version>0.2.0</jauth.version>
 </properties>
 
 <repositories>
@@ -103,5 +103,7 @@ jauth:
 宿主组件扫描应限定在业务包。嵌入依赖会将 JDBC、会话和安全相关类加入宿主 classpath，Spring Boot 仍会按宿主的配置和依赖应用相应的自动配置。有数据源且使用 Servlet 容器会话的宿主可在宿主侧排除 `JdbcSessionAutoConfiguration`，已有 JDBC 会话的宿主继续配置自己的会话存储。示例在宿主侧排除了数据源及 Spring Plus Web 和异常处理的自动配置。 [宿主自动配置说明](../example-embedded/README.md#移植到宿主)
 
 使用 Starter 时，可以将 `HostAccountStateSource` 和 `HostAccountPasswordVerifier` 注册为宿主 Bean。提供密码验证 Bean 时，也要提供账号状态 Bean。宿主通过 OIDC 授权码和 S256 PKCE 登录，用已验证的发行者及 `sub` 关联业务用户。 [宿主账号状态](../example-embedded/README.md#宿主账号状态) · [宿主管理的密码](../example-embedded/README.md#使用宿主管理的密码)
+
+如果要把 JAuth 管理员绑定到宿主账号，先保留一位启用且未绑定的本地应急管理员。宿主查询失败或账号被停用时，已绑定的管理员也会失去访问。本地改密不会恢复该宿主绑定的有效状态。 [管理员应急恢复](LOCAL_ACCOUNT_SETUP.md#全部管理员失去访问时)
 
 手动接入可继续依赖 `auth-embedded`，由宿主调用 `EmbeddedAuthServer.start(settings)` 并负责关闭。使用 Starter 时，宿主自定义的 `EmbeddedAuthServer` Bean 优先。

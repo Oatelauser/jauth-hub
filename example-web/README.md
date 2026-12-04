@@ -34,7 +34,7 @@ export EXAMPLE_API_CLIENT_SECRET="$(openssl rand -hex 32)"
 export JAUTH_WEB_CLIENT_SECRET_HASH="{bcrypt}$(printf '%s\n' "$EXAMPLE_WEB_CLIENT_SECRET" | htpasswd -niBC 12 web | cut -d: -f2)"
 export JAUTH_RESOURCE_CLIENT_SECRET_HASH="{bcrypt}$(printf '%s\n' "$EXAMPLE_API_CLIENT_SECRET" | htpasswd -niBC 12 resource | cut -d: -f2)"
 
-java -jar auth-server/target/auth-server-0.1.0.jar &
+java -jar auth-server/target/auth-server-0.2.0.jar &
 auth_pid=$!
 trap 'kill "$auth_pid" 2>/dev/null || true' EXIT
 ```
@@ -42,7 +42,7 @@ trap 'kill "$auth_pid" 2>/dev/null || true' EXIT
 访问 `http://localhost:5173/actuator/health/readiness` 返回 `UP` 后，在同一终端启动业务应用。
 
 ```sh
-java -jar example-web/target/example-web-0.1.0.jar
+java -jar example-web/target/example-web-0.2.0.jar
 ```
 
 账号文件只导入普通用户。数据库中已有同名用户时，导入会保留原账号。重新走一套示例时继续使用同一密码或选择新的数据目录。客户端密钥由示例业务侧持有，授权服务器只配置对应的 BCrypt 哈希。回调地址必须与实际 URL 精确一致。默认值是 `http://localhost:8081/login/oauth2/code/jauth`，分别可通过 `JAUTH_WEB_REDIRECT_URI` 和 `EXAMPLE_WEB_REDIRECT_URI` 配置。

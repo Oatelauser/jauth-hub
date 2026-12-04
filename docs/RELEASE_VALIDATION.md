@@ -1,5 +1,19 @@
 # 首版验证记录
 
+## 嵌入版候选升级与回退演练
+
+旧版使用 GitHub Release 的 `v0.1.0` JVM JAR，SHA-256 为 `743d7b903bb5daddc7ad924cce334b9a13f0dd786391719639f27ac19dc62290`，同时核对 Release 构件摘要和 `SHA256SUMS`。候选使用提交 `c5e8c5403140c3ebb0cf37bce2f06f809bf37b46` 本地构建的 JVM JAR，摘要为 `b279d18f943c9575b287801c7338c7b33f2e47c7c210db50a8e1ad3060f4ca1d`。演练使用 Java 25.0.3、独立 H2 文件和 PostgreSQL 18.7 测试库。 [旧版构件](https://github.com/Oatelauser/jauth-hub/releases/tag/v0.1.0)
+
+- **原地升级**。两种数据库均由旧版初始化至 V19，候选启动后迁至 V22。已有本地账号、主体标识、上游绑定及 OIDC 发行者和签名公钥保持连续。升级前仍有效的访问凭据可继续使用，已撤销的授权保持失效。H2 另用本地 OIDC 提供方验证原绑定可以再次登录。
+- **回退探测**。将旧 JAR 指向 V22 的隔离副本时，Flyway 报告库版本较新。旧版可能继续通过就绪检查，正式回退使用升级前的 V19 副本，配合旧版 JAR 自带的恢复命令。 [恢复流程](BACKUP_RESTORE.md#升级失败时回退)
+- **候选版恢复**。候选 JAR 的 `restore prepare` 将 H2 的 V19 备份副本迁至 V22。处于待复核状态时启动被阻止，错误恢复 UUID 被拒绝。补回备份后的改密结果并执行匹配的 `restore reconcile` 后，就绪检查、OIDC 发现和 JWKS 恢复。用备份前实际签发的旧会话 Cookie、访问令牌、刷新令牌和未兑换授权码重新请求，均被拒绝。旧密码也失效，新密码可登录并完成授权。
+- **旧版受控回退**。在另一份 H2 V19 副本上使用 `v0.1.0` JAR 执行准备和复核，迁移版本保持 V19。补回改密结果后，旧会话、访问和刷新令牌及旧密码保持失效。新密码及已绑定的 OIDC 身份均能重新登录，主体标识和签名公钥与升级前一致。
+- **PostgreSQL 恢复和回退**。`pg_dump -Fc` 生成 V19 备份，`pg_restore` 还原到两个独立库。分别使用候选 JAR 和 `v0.1.0` JAR 执行准备和复核，最终库版本分别为 V22 和 V19。两库都拒绝未复核启动和错误 UUID，清空旧会话，并按记录补回改密、停用和解绑。重新开放后，旧访问令牌、刷新令牌和未兑换授权码仍失效，新密码可登录并签发新令牌。
+
+演练使用独立运行的 JVM JAR 和合成账号。H2 在实例正常关闭后复制文件，PostgreSQL 使用独立的本机实例。本次校验覆盖上述数据和凭据状态，嵌入宿主自身的数据与安全状态按部署的恢复记录另行核对。
+
+连接隔离 PostgreSQL 实例后执行 `mvnw.cmd -o -B -ntp -pl auth-server -am -Dtest=RestorePreparationIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`，H2 与 PostgreSQL 恢复集成测试共 4 项通过，0 失败、0 跳过。
+
 ## 0.1.0 冻结验证
 
 - 使用 Java 25.0.3 在 Windows 本地执行 `mvnw.cmd -B -ntp -pl auth-server -am -Dtest=ManagedClientProtocolIntegrationTest,LocalWebAuthorizationTest -Dsurefire.failIfNoSpecifiedTests=false spotless:apply test`。17 项全过，覆盖 V19 迁移后大写 HTTPS、默认端口、较长的合法权限组合、停用应用后的同意记录展示，以及授权和会话撤销。独立 H2 数据样本验证从 V18 到 V19 的已有来源回填与同意记录保留。

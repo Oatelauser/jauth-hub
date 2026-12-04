@@ -1,6 +1,8 @@
 package io.github.oatelauser.embeddedexample;
 
 import io.github.oatelauser.jauthhub.EmbeddedAuthServer;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -119,7 +121,10 @@ class EmbeddedExampleConfiguration {
         transport.setConnectTimeout(Duration.ofSeconds(3));
         transport.setReadTimeout(Duration.ofSeconds(5));
         var client = new RestTemplate(transport);
-        client.getInterceptors().add(new BasicAuthenticationInterceptor(AUDIENCE, properties.resourceClientSecret()));
+        // OAuth client_secret_basic form-encodes each credential before applying HTTP Basic.
+        String clientId = URLEncoder.encode(AUDIENCE, StandardCharsets.UTF_8);
+        String clientSecret = URLEncoder.encode(properties.resourceClientSecret(), StandardCharsets.UTF_8);
+        client.getInterceptors().add(new BasicAuthenticationInterceptor(clientId, clientSecret));
         return new SpringOpaqueTokenIntrospector(properties.issuer() + "/oauth2/introspect", client);
     }
 }

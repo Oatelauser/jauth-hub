@@ -39,12 +39,15 @@ def field(parent, name, value=None):
 def bundle_version(bundle):
     metadata = (bundle / "BUILD-INFO.txt").read_text(encoding="utf-8")
     versions = re.findall(r"^Version: (\S+)$", metadata, re.M)
-    if len(versions) != 1 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*-embed\.g[0-9a-f]{16}", versions[0]):
-        raise ValueError("Expected an embedded candidate version in BUILD-INFO.txt.")
     commits = re.findall(r"^Source: ([0-9a-f]{40})$", metadata, re.M)
-    if len(commits) != 1 or not versions[0].endswith(f"-embed.g{commits[0][:16]}"):
-        raise ValueError("The embedded candidate version does not match the recorded source commit.")
-    return versions[0]
+    if len(versions) != 1 or len(commits) != 1:
+        raise ValueError("Expected one embedded version and source commit in BUILD-INFO.txt.")
+    version = versions[0]
+    stable_version = re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+    commit_version = re.fullmatch(rf"[A-Za-z0-9][A-Za-z0-9._-]*-embed\.g{commits[0][:16]}", version)
+    if not stable_version and not commit_version:
+        raise ValueError("Expected a stable embedded version or a candidate matching the recorded source commit.")
+    return version
 
 
 def prepare_example(bundle, version, source_root):
