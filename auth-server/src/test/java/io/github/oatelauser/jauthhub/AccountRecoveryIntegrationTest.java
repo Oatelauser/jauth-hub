@@ -70,7 +70,7 @@ class AccountRecoveryIntegrationTest {
     void passwordChangeRevokesOnlyTargetAccessPreservesMfaAndRejectsOlderPasswordProof() {
         Flyway.configure()
                 .dataSource(h2)
-                .locations("classpath:db/migration/h2")
+                .locations("classpath:jauth/db/migration/h2")
                 .target("9")
                 .load()
                 .migrate();
@@ -227,7 +227,7 @@ class AccountRecoveryIntegrationTest {
         var database = Flyway.configure()
                 .dataSource(postgres)
                 .schemas(schema)
-                .locations("classpath:db/migration/postgresql")
+                .locations("classpath:jauth/db/migration/postgresql")
                 .cleanDisabled(false)
                 .load();
         try {
@@ -276,7 +276,7 @@ class AccountRecoveryIntegrationTest {
     private void migrateH2() {
         Flyway.configure()
                 .dataSource(h2)
-                .locations("classpath:db/migration/h2")
+                .locations("classpath:jauth/db/migration/h2")
                 .load()
                 .migrate();
     }

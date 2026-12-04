@@ -19,7 +19,9 @@
     <module>auth-jdbc</module>
     <module>auth-spring</module>
     <module>auth-server</module>
+    <module>auth-embedded</module>
     <module>example-web</module>
+    <module>example-embedded</module>
   </modules>
 
   <properties>

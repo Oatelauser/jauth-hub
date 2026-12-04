@@ -1,0 +1,61 @@
+jauth:
+  issuer: ${JAUTH_ISSUER:http://localhost:5173}
+  data-dir: ${JAUTH_DATA_DIR:./data}
+  session:
+    admin-mfa-required: ${JAUTH_ADMIN_MFA_REQUIRED:true}
+  restore:
+    maintenance: ${JAUTH_RESTORE_MAINTENANCE:false}
+  signing-key-file: ${JAUTH_SIGNING_KEY_FILE:}
+  signing:
+    key-directory: ${JAUTH_SIGNING_KEY_DIRECTORY:}
+    operation-file: ${JAUTH_SIGNING_OPERATION_FILE:}
+    rotation-interval: ${JAUTH_SIGNING_ROTATION_INTERVAL:90d}
+
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  forward-headers-strategy: none
+
+logging:
+  level:
+    # Tomcat's INFO parser diagnostics can print the raw callback query.
+    org.apache.coyote.http11.Http11Processor: WARN
+
+spring:
+  application:
+    name: jauth-hub
+  jmx:
+    enabled: ${JAUTH_JMX_METRICS:false}
+  datasource:
+    url: ${JAUTH_DB_URL:jdbc:h2:file:${jauth.data-dir}/jauth}
+    username: ${JAUTH_DB_USERNAME:sa}
+    password: ${JAUTH_DB_PASSWORD:}
+  flyway:
+    locations: classpath:jauth/db/migration/{vendor}
+  mail:
+    properties:
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+      "[mail.smtps.connectiontimeout]": 5000
+      "[mail.smtps.timeout]": 5000
+      "[mail.smtps.writetimeout]": 5000
+  session:
+    timeout: 30m
+    jdbc:
+      initialize-schema: never
+
+management:
+  endpoints:
+    jmx:
+      exposure:
+        include: health,metrics
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,signing

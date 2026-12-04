@@ -61,7 +61,7 @@ class LocalRegistrationIntegrationTest {
                 new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
         Flyway.configure()
                 .dataSource(dataSource)
-                .locations("classpath:db/migration/h2")
+                .locations("classpath:jauth/db/migration/h2")
                 .load()
                 .migrate();
         jdbc = new JdbcTemplate(dataSource);

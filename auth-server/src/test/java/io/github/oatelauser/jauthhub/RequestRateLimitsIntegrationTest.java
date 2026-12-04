@@ -245,7 +245,7 @@ class RequestRateLimitsIntegrationTest {
     private static void migrate(DriverManagerDataSource dataSource, String vendor) {
         Flyway.configure()
                 .dataSource(dataSource)
-                .locations("classpath:db/migration/" + vendor)
+                .locations("classpath:jauth/db/migration/" + vendor)
                 .load()
                 .migrate();
     }

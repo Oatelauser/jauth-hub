@@ -1,30 +1,16 @@
 package io.github.oatelauser.jauthhub;
 
-import io.github.oatelauser.springplus.web.autoconfigure.ExceptionHandlingAutoConfiguration;
-import io.github.oatelauser.springplus.web.autoconfigure.SpringPlusWebAutoConfiguration;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.context.annotation.Import;
 
 /**
  * Standalone entry point for the authorization server.
  *
  * @author JAuth Hub contributors
  */
-// Product endpoints use Spring Plus response values and authorization annotations without global MVC rewriting.
-@SpringBootApplication(
-        exclude = {
-            UserDetailsServiceAutoConfiguration.class,
-            ExceptionHandlingAutoConfiguration.class,
-            SpringPlusWebAutoConfiguration.class
-        })
-@EnableConfigurationProperties({
-    AuthServerProperties.class,
-    BrowserSessionPolicy.class,
-    TokenLifetimePolicy.class,
-    RateLimitPolicy.class
-})
+@SpringBootConfiguration
+@Import(JAuthRuntimeConfiguration.class)
 public class AuthServerApplication {
 
     public static void main(String[] args) {

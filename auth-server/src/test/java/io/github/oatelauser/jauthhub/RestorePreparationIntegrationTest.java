@@ -378,6 +378,6 @@ class RestorePreparationIntegrationTest {
     }
 
     private static FluentConfiguration flyway(DriverManagerDataSource source, String vendor) {
-        return Flyway.configure().dataSource(source).locations("classpath:db/migration/" + vendor);
+        return Flyway.configure().dataSource(source).locations("classpath:jauth/db/migration/" + vendor);
     }
 }

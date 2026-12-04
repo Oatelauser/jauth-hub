@@ -313,7 +313,7 @@ class ManagedClientRegistryIntegrationTest {
                     new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
             database = Flyway.configure()
                     .dataSource(source)
-                    .locations("classpath:db/migration/h2")
+                    .locations("classpath:jauth/db/migration/h2")
                     .load();
             return source;
         }
@@ -328,7 +328,7 @@ class ManagedClientRegistryIntegrationTest {
                 .schemas(schema)
                 .defaultSchema(schema)
                 .cleanDisabled(false)
-                .locations("classpath:db/migration/postgresql")
+                .locations("classpath:jauth/db/migration/postgresql")
                 .load();
         return source;
     }

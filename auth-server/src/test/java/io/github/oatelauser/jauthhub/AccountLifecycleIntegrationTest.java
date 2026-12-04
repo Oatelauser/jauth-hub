@@ -387,7 +387,7 @@ class AccountLifecycleIntegrationTest {
     }
 
     private static FluentConfiguration flyway(DriverManagerDataSource source, String kind) {
-        return Flyway.configure().dataSource(source).locations("classpath:db/migration/" + kind);
+        return Flyway.configure().dataSource(source).locations("classpath:jauth/db/migration/" + kind);
     }
 
     private static void withPostgres(Consumer<DriverManagerDataSource> scenario) {

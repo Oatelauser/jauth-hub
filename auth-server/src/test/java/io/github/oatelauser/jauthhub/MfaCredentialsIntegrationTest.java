@@ -225,7 +225,7 @@ class MfaCredentialsIntegrationTest {
         try {
             Flyway.configure()
                     .dataSource(context.getBean(DriverManagerDataSource.class))
-                    .locations("classpath:db/migration/h2")
+                    .locations("classpath:jauth/db/migration/h2")
                     .load()
                     .migrate();
             context.getBean(JdbcTemplate.class)

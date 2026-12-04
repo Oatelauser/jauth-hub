@@ -73,7 +73,7 @@ class ProviderConfigurationIntegrationTest {
         if (!postgres) {
             flyway = Flyway.configure()
                     .dataSource(source)
-                    .locations("classpath:db/migration/h2")
+                    .locations("classpath:jauth/db/migration/h2")
                     .load();
         }
         flyway.migrate();
@@ -248,7 +248,7 @@ class ProviderConfigurationIntegrationTest {
                 System.getenv("JAUTH_TEST_POSTGRES_PASSWORD"));
         flyway = Flyway.configure()
                 .dataSource(source)
-                .locations("classpath:db/migration/postgresql")
+                .locations("classpath:jauth/db/migration/postgresql")
                 .schemas(schema)
                 .defaultSchema(schema)
                 .cleanDisabled(false)

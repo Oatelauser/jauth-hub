@@ -117,7 +117,7 @@ final class RestoreCommand {
         String vendor = databaseVendor(dataSource);
         var flyway = Flyway.configure()
                 .dataSource(dataSource)
-                .locations("classpath:db/migration/" + vendor)
+                .locations("classpath:jauth/db/migration/" + vendor)
                 .load();
         if (flyway.info().applied().length == 0) {
             throw new IllegalStateException("Restore requires an existing JAuth Hub database with applied migrations");

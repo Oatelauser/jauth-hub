@@ -55,7 +55,7 @@ class SigningKeyLifecycleIntegrationTest {
         var source = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
         Flyway.configure()
                 .dataSource(source)
-                .locations("classpath:db/migration/h2")
+                .locations("classpath:jauth/db/migration/h2")
                 .load()
                 .migrate();
         lifecycle(source);
@@ -74,7 +74,7 @@ class SigningKeyLifecycleIntegrationTest {
         var database = Flyway.configure()
                 .dataSource(source)
                 .schemas(schema)
-                .locations("classpath:db/migration/postgresql")
+                .locations("classpath:jauth/db/migration/postgresql")
                 .cleanDisabled(false)
                 .load();
         try {
