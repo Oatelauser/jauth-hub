@@ -3,6 +3,7 @@ package io.github.oatelauser.jauthhub;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.context.logging.LoggingApplicationListener;
@@ -100,6 +101,24 @@ public final class EmbeddedAuthServer implements AutoCloseable {
      */
     public void bindAccount(String subject, String hostAccountId) {
         context.getBean(HostAccountAuthority.class).bind(subject, hostAccountId);
+    }
+
+    /**
+     * Creates and binds an ordinary JAuth account from trusted administrative host code.
+     * The caller must authorize the operation and commit the host account before calling.
+     * Retrying a matching request returns the original subject without updating its credentials.
+     *
+     * @param requestId a random UUID persisted by the host and reused only for retries of this request
+     * @param hostAccountId the immutable identifier of the active host account
+     * @param username the new JAuth login name
+     * @param initialPassword the new JAuth password
+     * @param verifiedEmail a host-verified contact address, or null under the no-mail policy
+     * @return the stable JAuth subject
+     */
+    public String provisionAccount(
+            UUID requestId, String hostAccountId, String username, String initialPassword, String verifiedEmail) {
+        return context.getBean(HostAccountProvisioning.class)
+                .provision(requestId, hostAccountId, username, initialPassword, verifiedEmail);
     }
 
     @Override

@@ -17,6 +17,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CompletableFuture;
@@ -29,6 +30,7 @@ import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.DuplicateKeyException;
@@ -125,6 +127,84 @@ class AccountLifecycleIntegrationTest {
     @EnabledIfEnvironmentVariable(named = POSTGRES_URL, matches = "jdbc:postgresql:.*")
     void postgresNodesCannotDisableAllActiveAdministrators() {
         withPostgres(this::assertActiveAdministratorRemains);
+    }
+
+    @Test
+    void h2ProvisioningRespectsContactPolicyAndRetiresDeletedRequests() {
+        flyway(h2, "h2").load().migrate();
+        assertProvisioningLifecycle(h2);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = POSTGRES_URL, matches = "jdbc:postgresql:.*")
+    void postgresProvisioningRespectsContactPolicyAndRetiresDeletedRequests() {
+        withPostgres(this::assertProvisioningLifecycle);
+    }
+
+    private void assertProvisioningLifecycle(DriverManagerDataSource source) {
+        try (var node = node(source)) {
+            var jdbc = node.getBean(JdbcTemplate.class);
+            var lifecycle = node.getBean(AccountLifecycle.class);
+            var provisioning = hostProvisioning(node);
+            seedAccount(jdbc, adminId, ADMIN_NAME, true, false);
+            var admin = authentication(adminId, true, 0);
+            UUID requestId = UUID.randomUUID();
+            String hostId = "fixture-provisioned-account";
+            String password = UUID.randomUUID().toString();
+
+            assertThatThrownBy(() -> provisioning.provision(requestId, hostId, USERNAME, password, null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            String subject = provisioning.provision(requestId, hostId, USERNAME, password, "Member@Example.ORG");
+            assertThat(lifecycle.detail(admin, subject).orElseThrow().account().verifiedEmail())
+                    .isEqualTo("member@example.org");
+            assertThatThrownBy(() -> provisioning.provision(
+                            UUID.randomUUID(),
+                            "unbound-fixture-account",
+                            RECIPIENT_NAME,
+                            password,
+                            "MEMBER@example.org"))
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertThat(lifecycle.requestDeletion(authentication(subject, false, 0)))
+                    .isEqualTo(APPLIED);
+            assertThat(lifecycle.beginDeletion(admin, subject)).isEqualTo(APPLIED);
+            assertThatThrownBy(
+                            () -> provisioning.provision(requestId, hostId, USERNAME, password, "member@example.org"))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(lifecycle.completeDeletion(admin, subject)).isEqualTo(APPLIED);
+            assertThatThrownBy(
+                            () -> provisioning.provision(requestId, hostId, USERNAME, password, "member@example.org"))
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertThat(lifecycle.lookup(admin, USERNAME)).isEmpty();
+            assertThat(lifecycle.detail(admin, subject).orElseThrow().account().deletionState())
+                    .isEqualTo(COMPLETED);
+            assertThat(jdbc.queryForList("select host_account_id from jauth_host_account", String.class))
+                    .isEmpty();
+            assertThat(jdbc.queryForList("""
+                    select target_account_id from jauth_security_audit where event_type = 'account.host_provisioned'
+                    """, String.class)).containsExactly(subject);
+        }
+    }
+
+    private static HostAccountProvisioning hostProvisioning(AnnotationConfigApplicationContext node) {
+        var sources = new StaticListableBeanFactory();
+        HostAccountStateSource source = hostId -> Optional.of(new HostAccountStateSource.State(true, 1));
+        sources.addBean("hostAccountStateSource", source);
+        var jdbc = node.getBean(JdbcTemplate.class);
+        var transactions = node.getBean(PlatformTransactionManager.class);
+        var hostAccounts = new HostAccountAuthority(
+                jdbc,
+                transactions,
+                new AccountAccessRevocation(jdbc),
+                sources.getBeanProvider(HostAccountStateSource.class));
+        return new HostAccountProvisioning(
+                jdbc,
+                transactions,
+                hostAccounts,
+                new BCryptPasswordEncoder(BCRYPT_TEST_COST),
+                node.getBean(SecurityAudit.class),
+                "verified-email");
     }
 
     private void assertDeletionWorkflow(DriverManagerDataSource source) {

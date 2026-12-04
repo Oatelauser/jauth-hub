@@ -23,8 +23,13 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,6 +51,7 @@ class EmbeddedExampleIntegrationTest {
     private static final String WEB_CLIENT = "example-web";
     private static final String RESOURCE_CLIENT = "example-api";
     private static final String HOST_ACCOUNT = "workbench-member";
+    private static final String OTHER_HOST_ACCOUNT = "another-workbench-member";
     private static final String USERNAME = "embedded-test-user";
     private static final String PROFILE = "/workbench/me";
     private static final String DISCOVERY = "/.well-known/openid-configuration";
@@ -56,6 +62,7 @@ class EmbeddedExampleIntegrationTest {
     private static final String CALLBACK = "/login/oauth2/code/jauth";
     private static final String CSRF = "/api/session/csrf";
     private static final String LOGIN = "/api/session/login";
+    private static final String REGISTRATION = "/api/session/registration";
     private static final String REVOKE = "/api/account/authorizations/revoke";
     private static final String AUDIENCE_SCOPE = "example.read";
     private static final String ACCESS_TOKEN = "access_token";
@@ -139,7 +146,12 @@ class EmbeddedExampleIntegrationTest {
                         .cookieHandler(new CookieManager())
                         .connectTimeout(TIMEOUT)
                         .build();
-                var server = startBoundAccountServer(origins, createLocalAccount(password), hostUsers)) {
+                var server = startAccountServer(
+                        origins,
+                        hostUsers,
+                        Map.of(
+                                "JAUTH_LOCAL_ACCOUNT_FILE",
+                                createLocalAccount(password).toString()))) {
             var protocol = new HostAccountProtocol(browser, origins);
             protocol.signIn(password);
             var unbound = protocol.issue();
@@ -187,6 +199,81 @@ class EmbeddedExampleIntegrationTest {
         }
     }
 
+    @Test
+    void provisionedHostUserCanSignInUntilHostDisablesAccess() throws Exception {
+        Origins origins = localOrigins();
+        String password = UUID.randomUUID().toString();
+        String retryPassword = UUID.randomUUID().toString();
+        UUID requestId = UUID.randomUUID();
+        JdbcTemplate hostUsers = createHostUsers();
+        try (var browser = HttpClient.newBuilder()
+                        .cookieHandler(new CookieManager())
+                        .connectTimeout(TIMEOUT)
+                        .build();
+                var server = startAccountServer(origins, hostUsers, Map.of())) {
+            var protocol = new HostAccountProtocol(browser, origins);
+            protocol.submitPassword(password);
+            protocol.assertSession(false);
+
+            assertThat(json(get(browser, origins.auth().resolve(REGISTRATION)))).containsEntry("enabled", false);
+            String subject = provisionConcurrently(server, requestId, password);
+            assertThat(server.provisionAccount(requestId, HOST_ACCOUNT, USERNAME, retryPassword, null))
+                    .isEqualTo(subject);
+            assertProvisioningConflicts(server, hostUsers, requestId, password);
+
+            protocol.submitPassword(retryPassword);
+            protocol.assertSession(false);
+            protocol.signIn(password);
+            var grants = protocol.issue();
+            assertThat(protocol.activeSubject(grants.access())).isEqualTo(subject);
+
+            setHostEnabled(hostUsers, false);
+            protocol.assertRevoked(grants);
+            protocol.submitPassword(password);
+            protocol.assertSession(false);
+        }
+    }
+
+    private static String provisionConcurrently(EmbeddedAuthServer server, UUID requestId, String password)
+            throws Exception {
+        var start = new CyclicBarrier(2);
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            Callable<String> provision = () -> {
+                start.await(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+                return server.provisionAccount(requestId, HOST_ACCOUNT, USERNAME, password, null);
+            };
+            var first = threads.submit(provision);
+            var second = threads.submit(provision);
+            String subject = first.get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+            assertThat(second.get(TIMEOUT.toSeconds(), TimeUnit.SECONDS)).isEqualTo(subject);
+            return subject;
+        }
+    }
+
+    private static void assertProvisioningConflicts(
+            EmbeddedAuthServer server, JdbcTemplate hostUsers, UUID requestId, String password) {
+        UUID otherRequest = UUID.randomUUID();
+        assertThatThrownBy(
+                        () -> server.provisionAccount(otherRequest, OTHER_HOST_ACCOUNT, "other-user", password, null))
+                .isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class);
+        hostUsers.update(
+                "insert into host_user (id, enabled, security_revision) values (?, false, 0)", OTHER_HOST_ACCOUNT);
+        assertThatThrownBy(
+                        () -> server.provisionAccount(otherRequest, OTHER_HOST_ACCOUNT, "other-user", password, null))
+                .isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class);
+        hostUsers.update("update host_user set enabled = true, security_revision = 1 where id = ?", OTHER_HOST_ACCOUNT);
+        assertThatThrownBy(() -> server.provisionAccount(requestId, OTHER_HOST_ACCOUNT, USERNAME, password, null))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> server.provisionAccount(requestId, HOST_ACCOUNT, "other-user", password, null))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> server.provisionAccount(otherRequest, HOST_ACCOUNT, USERNAME, password, null))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> server.provisionAccount(otherRequest, OTHER_HOST_ACCOUNT, USERNAME, password, null))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(server.provisionAccount(otherRequest, OTHER_HOST_ACCOUNT, "other-user", password, null))
+                .isNotBlank();
+    }
+
     private static void assertUnavailableHostDeniesAccess(
             HostAccountProtocol protocol, JdbcTemplate hostUsers, String access) throws Exception {
         hostUsers.execute("alter table host_user rename to unavailable_host_user");
@@ -217,7 +304,8 @@ class EmbeddedExampleIntegrationTest {
                         """, enabled, HOST_ACCOUNT)).isEqualTo(1);
     }
 
-    private EmbeddedAuthServer startBoundAccountServer(Origins origins, Path account, JdbcTemplate hostUsers) {
+    private EmbeddedAuthServer startAccountServer(
+            Origins origins, JdbcTemplate hostUsers, Map<String, Object> accountSettings) {
         HostAccountStateSource source = hostAccountId -> hostUsers
                 .query(
                         """
@@ -229,25 +317,15 @@ class EmbeddedExampleIntegrationTest {
                 .stream()
                 .findFirst();
         var encoder = new BCryptPasswordEncoder(10);
-        return EmbeddedAuthServer.start(
-                Map.of(
-                        "server.port",
-                        origins.auth().getPort(),
-                        "jauth.issuer",
-                        origins.auth().toString(),
-                        "jauth.data-dir",
-                        directory.resolve("auth-state").toString(),
-                        "JAUTH_LOCAL_ACCOUNT_FILE",
-                        account.toString(),
-                        "JAUTH_ACCOUNT_MAIL_POLICY",
-                        "no-mail",
-                        "JAUTH_WEB_CLIENT_SECRET_HASH",
-                        "{bcrypt}" + encoder.encode(webSecret),
-                        "JAUTH_RESOURCE_CLIENT_SECRET_HASH",
-                        "{bcrypt}" + encoder.encode(resourceSecret),
-                        "JAUTH_WEB_REDIRECT_URI",
-                        origins.host().resolve(CALLBACK).toString()),
-                source);
+        var settings = new HashMap<String, Object>(accountSettings);
+        settings.put("server.port", origins.auth().getPort());
+        settings.put("jauth.issuer", origins.auth().toString());
+        settings.put("jauth.data-dir", directory.resolve("auth-state").toString());
+        settings.put("JAUTH_ACCOUNT_MAIL_POLICY", "no-mail");
+        settings.put("JAUTH_WEB_CLIENT_SECRET_HASH", "{bcrypt}" + encoder.encode(webSecret));
+        settings.put("JAUTH_RESOURCE_CLIENT_SECRET_HASH", "{bcrypt}" + encoder.encode(resourceSecret));
+        settings.put("JAUTH_WEB_REDIRECT_URI", origins.host().resolve(CALLBACK).toString());
+        return EmbeddedAuthServer.start(settings, source);
     }
 
     private Path createLocalAccount(String password) throws Exception {

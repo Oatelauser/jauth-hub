@@ -49,16 +49,32 @@ final class HostAccountAuthority {
     }
 
     void bind(String subject, String hostAccountId) {
-        if (!StringUtils.hasText(subject)
-                || !StringUtils.hasText(hostAccountId)
-                || hostAccountId.length() > HOST_ID_LIMIT) {
+        if (!StringUtils.hasText(subject) || !validHostAccountId(hostAccountId)) {
             throw new IllegalArgumentException("A local subject and a stable host account ID are required");
         }
+        var directory = requireSource();
+        transactions.executeWithoutResult(status -> bindLocked(subject, hostAccountId, directory));
+    }
+
+    static boolean validHostAccountId(String hostAccountId) {
+        return StringUtils.hasText(hostAccountId) && hostAccountId.length() <= HOST_ID_LIMIT;
+    }
+
+    void bindProvisioned(String subject, String hostAccountId) {
+        var state = lookup(requireSource(), hostAccountId);
+        if (!state.enabled()) {
+            throw new IllegalArgumentException("The host account is disabled");
+        }
+        // Provisioning owns the new account row and commits its first binding in the same transaction.
+        insertBinding(subject, hostAccountId, state);
+    }
+
+    private HostAccountStateSource requireSource() {
         var directory = source;
         if (directory == null) {
             throw new IllegalStateException("No host account state source is configured");
         }
-        transactions.executeWithoutResult(status -> bindLocked(subject, hostAccountId, directory));
+        return directory;
     }
 
     private void bindLocked(String subject, String hostAccountId, HostAccountStateSource directory) {
@@ -72,14 +88,21 @@ final class HostAccountAuthority {
             }
             return;
         }
-        var state = directory
+        insertBinding(subject, hostAccountId, lookup(directory, hostAccountId));
+        revocation.revokeLocked(subject);
+    }
+
+    private static HostAccountStateSource.State lookup(HostAccountStateSource directory, String hostAccountId) {
+        return directory
                 .lookup(hostAccountId)
                 .orElseThrow(() -> new IllegalArgumentException("The host account does not exist"));
+    }
+
+    private void insertBinding(String subject, String hostAccountId, HostAccountStateSource.State state) {
         jdbc.update("""
                 insert into jauth_host_account (local_account_id, host_account_id, host_revision, host_enabled)
                 values (?, ?, ?, ?)
                 """, subject, hostAccountId, state.revision(), state.enabled());
-        revocation.revokeLocked(subject);
     }
 
     private boolean refreshLocked(String subject, HostAccountStateSource directory) {
