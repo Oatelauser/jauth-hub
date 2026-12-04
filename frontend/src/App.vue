@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { getBranding } from './api/branding'
+import PortalHeader from './components/PortalHeader.vue'
 import AccountConnectionsView from './pages/AccountConnectionsView.vue'
 import AuthorizedApplicationsView from './pages/AuthorizedApplicationsView.vue'
 import ConsentView from './pages/ConsentView.vue'
@@ -13,7 +14,9 @@ import MfaSetupView from './pages/MfaSetupView.vue'
 import ResetPasswordView from './pages/ResetPasswordView.vue'
 import VerifyRegistrationView from './pages/VerifyRegistrationView.vue'
 import { adminMessages } from './locales/admin'
+import { adminOverviewMessages } from './locales/adminOverview'
 import { accountLifecycleMessages } from './locales/accountLifecycle'
+import { accountOverviewCopy } from './locales/accountOverview'
 import { developerMessages } from './locales/developer'
 import { messages } from './locales/messages'
 import { providerMessages } from './locales/providers'
@@ -24,7 +27,9 @@ import { signupPolicyCopy } from './locales/signupPolicy'
 const developerTitle = developerMessages['zh-CN'].title
 const recovery = recoveryMessages['zh-CN']
 const accountLifecycle = accountLifecycleMessages['zh-CN']
+const AccountOverviewView = defineAsyncComponent(() => import('./pages/AccountOverviewView.vue'))
 const DeveloperAppsView = defineAsyncComponent(() => import('./pages/DeveloperAppsView.vue'))
+const AdminOverviewView = defineAsyncComponent(() => import('./pages/AdminOverviewView.vue'))
 const AdminCatalogView = defineAsyncComponent(() => import('./pages/AdminCatalogView.vue'))
 const AdminProvidersView = defineAsyncComponent(() => import('./pages/AdminProvidersView.vue'))
 const AdminRecoveryView = defineAsyncComponent(() => import('./pages/AdminRecoveryView.vue'))
@@ -41,6 +46,7 @@ const pages = [
   { path: '/register/verify', title: messages.auth.registration.verifyTitle, component: VerifyRegistrationView },
   { path: '/password/forgot', title: recovery.forgot.title, component: ForgotPasswordView },
   { path: '/password/reset', title: recovery.reset.title, component: ResetPasswordView },
+  { path: '/account', title: accountOverviewCopy['zh-CN'].title, component: AccountOverviewView },
   { path: '/account/connections', title: messages.auth.connections.title, component: AccountConnectionsView },
   { path: '/account/security', title: recovery.password.title, component: AccountSecurityView },
   { path: '/account/deletion', title: accountLifecycle.self.title, component: AccountDeletionView },
@@ -50,6 +56,7 @@ const pages = [
   { path: '/auth/mfa/setup', title: messages.auth.mfa.setupTitle, component: MfaSetupView },
   { path: '/developer/apps', title: developerTitle, component: DeveloperAppsView },
   { path: '/developer/apps/new', title: developerTitle, component: DeveloperAppsView },
+  { path: '/admin', title: adminOverviewMessages['zh-CN'].title, component: AdminOverviewView },
   { path: '/admin/catalog', title: adminMessages['zh-CN'].title, component: AdminCatalogView },
   { path: '/admin/providers', title: providerMessages['zh-CN'].title, component: AdminProvidersView },
   { path: '/admin/settings', title: signupPolicyCopy.title, component: AdminSignupPolicyView },
@@ -57,8 +64,11 @@ const pages = [
   { path: '/admin/accounts', title: accountLifecycle.admin.title, component: AdminAccountsView },
   { path: '/admin/audit', title: auditMessages['zh-CN'].title, component: AdminAuditView },
 ]
-const page = pages.find(({ path }) => path === window.location.pathname)
-  ?? { title: messages.auth.login.title, component: LoginView }
+const path = window.location.pathname
+const matched = pages.find(page => page.path === path)
+const page = matched ?? { title: messages.auth.login.title, component: LoginView }
+const segment = matched?.path.split('/')[1]
+const area = segment === 'account' || segment === 'developer' || segment === 'admin' ? segment : undefined
 const name = ref('JAuth Hub')
 const logoPath = ref<string | null>(null)
 document.title = page.title + ' · ' + name.value
@@ -111,49 +121,11 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', refreshRestoredForm
 </script>
 
 <template>
-  <header class="site-header">
-    <div class="site-width">
-      <div class="brand">
-        <img v-if="logoPath" class="brand-logo" :src="logoPath" alt="" @error="logoPath = null">
-        <span>{{ name }}</span>
-      </div>
-    </div>
-  </header>
-
-  <main class="site-width main-content">
-    <component :is="page.component" />
-  </main>
+  <div class="app-shell">
+    <PortalHeader :name="name" :logo-path="logoPath" :path="path" :area="area" @logo-error="logoPath = null" />
+    <main id="main-content" class="app-main" tabindex="-1">
+      <component :is="page.component" />
+    </main>
+    <footer class="portal-footer">{{ name }}</footer>
+  </div>
 </template>
-
-<style scoped>
-.site-width {
-  width: min(var(--page-width), calc(100% - 2 * var(--viewport-gutter)));
-  margin-inline: auto;
-}
-
-.site-header {
-  border-block-end: 1px solid var(--color-border);
-  padding-block: var(--space-xs);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  color: var(--color-action);
-  font: 500 1.875rem/1.35 Georgia, "Times New Roman", serif;
-  letter-spacing: -0.055em;
-  overflow-wrap: anywhere;
-}
-
-.brand-logo {
-  max-inline-size: 5rem;
-  block-size: 2rem;
-  flex-shrink: 0;
-  object-fit: contain;
-}
-
-.main-content {
-  margin-block: var(--space-xl);
-}
-</style>

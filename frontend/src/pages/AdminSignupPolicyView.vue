@@ -70,7 +70,6 @@ onMounted(load)
 
 <template>
   <section class="developer-workspace" aria-labelledby="signup-policy-title">
-    <a class="flow-link developer-back" href="/admin/catalog">{{ adminMessages['zh-CN'].title }}</a>
     <header class="developer-header">
       <div>
         <h1 id="signup-policy-title" class="flow-title">{{ copy.title }}</h1>

@@ -70,6 +70,22 @@ export function getProviderDirectory() {
   return requestPortal(endpoint, isProviderDirectory)
 }
 
+export async function readProviderIssuer(): Promise<string | undefined> {
+  try {
+    const response = await fetch('/.well-known/openid-configuration', { signal: AbortSignal.timeout(5000) })
+    if (!response.ok) return undefined
+    const metadata: unknown = await response.json()
+    if (!isRecord(metadata) || typeof metadata.issuer !== 'string') return undefined
+    const issuer = new URL(metadata.issuer)
+    if (!/^https?:\/\/[^\\/?#\s]+$/.test(metadata.issuer) || issuer.username || issuer.password) {
+      return undefined
+    }
+    return metadata.issuer
+  } catch {
+    return undefined
+  }
+}
+
 export function registerProvider(input: NewProvider) {
   return requestPortal(endpoint, isProvider, 'POST', input)
 }

@@ -11,14 +11,17 @@ import {
   type ManagedProvider,
 } from '../api/providerAdmin'
 import type { PortalIssue } from '../api/portal'
+import PortalIcon from '../components/PortalIcon.vue'
 import { messages } from '../locales/messages'
 import { providerMessages } from '../locales/providers'
 import PortalActionDialog, { type PortalDialogState } from './PortalActionDialog.vue'
 import ProviderConfigForm, { type ProviderDraft } from './ProviderConfigForm.vue'
+import ProviderEntry from './ProviderEntry.vue'
 import '../styles/developer.css'
 import '../styles/providers.css'
 
 const copy = providerMessages['zh-CN']
+const platformIssuers = { github: 'https://github.com', google: 'https://accounts.google.com' }
 const providers = ref<ManagedProvider[]>([])
 const allowedIssuers = ref<string[]>([])
 const occupiedKinds = computed(() =>
@@ -29,10 +32,25 @@ const formIssue = ref<PortalIssue>()
 const actionIssue = ref<PortalIssue>()
 const editing = ref<'new' | ManagedProvider>()
 const toggling = ref<ManagedProvider>()
+const expanded = ref<ProviderId>()
+const previewing = ref(false)
+const search = ref('')
+const sourceFilter = ref<'' | 'database' | 'deployment' | 'disabled'>('')
 const busy = ref(false)
 const notice = ref('')
-const clipboard = ref<{ id: ProviderId; status: 'copied' | 'copyFailed' }>()
 let formTrigger: HTMLElement | undefined
+const previewProviders = computed(() => providers.value.filter(provider => provider.enabled && provider.available !== false))
+const visibleProviders = computed(() => {
+  const query = search.value.trim().toLowerCase()
+  const source = sourceFilter.value
+  return providers.value.filter(provider => {
+    const matchesQuery = !query || [
+      provider.displayName, provider.id, providerIssuer(provider),
+    ].some(value => value?.toLowerCase().includes(query))
+    const matchesSource = !source || (source === 'disabled' ? !provider.enabled : provider.source === source)
+    return matchesQuery && matchesSource
+  })
+})
 const dialog = computed<PortalDialogState | undefined>(() => {
   const provider = toggling.value
   if (!provider) return undefined
@@ -49,7 +67,6 @@ async function load() {
   loading.value = true
   loadIssue.value = undefined
   notice.value = ''
-  clipboard.value = undefined
   const context = await getDeveloperContext()
   if (!context.ok) {
     loadIssue.value = context.issue
@@ -72,6 +89,7 @@ function openForm(provider?: ManagedProvider) {
   formTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
   formIssue.value = undefined
   notice.value = ''
+  previewing.value = false
   editing.value = provider ?? 'new'
 }
 
@@ -79,7 +97,8 @@ async function closeForm() {
   editing.value = undefined
   formIssue.value = undefined
   await nextTick()
-  const target = formTrigger?.isConnected ? formTrigger : document.getElementById('provider-add')
+  const target = formTrigger?.isConnected ? formTrigger
+    : document.getElementById(providers.value.length ? 'provider-add' : 'provider-add-empty')
   target?.focus()
   formTrigger = undefined
 }
@@ -91,9 +110,17 @@ function setRow(provider: ManagedProvider) {
     : [...providers.value, provider]
 }
 
-function providerStatus(provider: ManagedProvider): string {
-  if (!provider.enabled) return copy.disabled
-  return provider.available === false ? copy.temporarilyUnavailable : copy.enabled
+function providerIssuer(provider: ManagedProvider): string | undefined {
+  return provider.issuer || (provider.kind === 'oidc' ? undefined : platformIssuers[provider.kind])
+}
+
+function toggleDetails(id: ProviderId) {
+  expanded.value = expanded.value === id ? undefined : id
+}
+
+function resetFilters() {
+  search.value = ''
+  sourceFilter.value = ''
 }
 
 async function save(draft: ProviderDraft) {
@@ -106,9 +133,9 @@ async function save(draft: ProviderDraft) {
   if (result.ok) {
     setRow(result.data)
     notice.value = draft.type === 'create' ? copy.created : copy.saved
+    if (draft.type === 'create') resetFilters()
+    expanded.value = result.data.id
     await closeForm()
-    const details = document.getElementById('upstream-details-' + result.data.id)
-    if (details instanceof HTMLDetailsElement) details.open = true
   } else {
     formIssue.value = result.issue
   }
@@ -143,35 +170,28 @@ async function toggle() {
   busy.value = false
 }
 
-async function copyCallback(provider: ManagedProvider) {
-  try {
-    await navigator.clipboard.writeText(provider.callbackUri)
-    clipboard.value = { id: provider.id, status: 'copied' }
-  } catch {
-    const input = document.getElementById('provider-callback-' + provider.id)
-    if (input instanceof HTMLInputElement) {
-      input.focus()
-      input.select()
-    }
-    clipboard.value = { id: provider.id, status: 'copyFailed' }
-  }
-}
-
 onMounted(load)
 </script>
 
 <template>
-  <section class="developer-workspace" aria-labelledby="provider-admin-title">
-    <a class="flow-link developer-back" href="/admin/catalog">{{ copy.catalog }}</a>
-    <header class="developer-header">
+  <section class="developer-workspace provider-workspace" aria-labelledby="provider-admin-title">
+    <p v-if="notice && !loading && !loadIssue" class="flow-message provider-notice" role="status">
+      <PortalIcon name="check" />{{ notice }}
+    </p>
+    <header class="provider-heading">
       <div>
         <h1 id="provider-admin-title" class="flow-title">{{ copy.title }}</h1>
         <p class="flow-intro">{{ copy.intro }}</p>
       </div>
-      <ElButton
-        v-if="!loading && !loadIssue && !editing" id="provider-add" class="flow-button" type="primary"
-        :disabled="busy" @click="openForm()"
-      >{{ copy.add }}</ElButton>
+      <div v-if="!loading && !loadIssue && !editing && providers.length" class="provider-heading-actions">
+        <ElButton
+          class="flow-button secondary-button" :aria-expanded="previewing" aria-controls="provider-preview"
+          @click="previewing = !previewing"
+        >{{ copy.preview }}</ElButton>
+        <ElButton id="provider-add" class="flow-button" type="primary" :disabled="busy" @click="openForm()">
+          {{ copy.add }}
+        </ElButton>
+      </div>
     </header>
     <p v-if="loading" class="flow-message" role="status">{{ copy.loading }}</p>
     <div v-else-if="loadIssue">
@@ -182,80 +202,67 @@ onMounted(load)
       </ElButton>
     </div>
     <template v-else>
-      <p v-if="notice" class="flow-message" role="status">{{ notice }}</p>
       <ProviderConfigForm
         v-if="editing" :provider="editing === 'new' ? undefined : editing" :allowed-issuers="allowedIssuers"
         :occupied-kinds="occupiedKinds" :saving="busy" :issue="formIssue"
         @cancel="closeForm" @save="save"
       />
-      <section v-show="!editing" class="developer-list" aria-labelledby="provider-list-title">
-        <div class="developer-list-heading">
-          <h2 id="provider-list-title">{{ copy.list }}</h2>
+      <section
+        id="provider-preview" v-show="!editing && previewing" class="provider-preview"
+        aria-labelledby="provider-preview-title"
+      >
+        <h2 id="provider-preview-title">{{ copy.preview }}</h2>
+        <ul v-if="previewProviders.length" class="provider-preview-list">
+          <li v-for="provider in previewProviders" :key="provider.id">
+            <PortalIcon :name="provider.kind === 'oidc' ? 'network' : 'globe'" />
+            {{ copy.previewChoice.replace('{name}', provider.displayName) }}
+          </li>
+        </ul>
+        <p v-else>{{ copy.previewEmpty }}</p>
+      </section>
+      <section v-show="!editing" class="provider-directory" aria-labelledby="provider-list-title">
+        <h2 id="provider-list-title">
+          {{ copy.list }}
+          <span
+            v-if="providers.length" class="provider-count" role="status"
+            :aria-label="copy.matchCount.replace('{count}', String(visibleProviders.length))"
+          >{{ visibleProviders.length }}</span>
+        </h2>
+        <div v-if="providers.length" class="provider-filters">
+          <div class="provider-search">
+            <PortalIcon name="search" />
+            <input v-model="search" type="search" :placeholder="copy.search" :aria-label="copy.search">
+          </div>
+          <select v-model="sourceFilter" :aria-label="copy.filter">
+            <option value="">{{ copy.allSources }}</option>
+            <option value="database">{{ copy.database }}</option>
+            <option value="deployment">{{ copy.deployment }}</option>
+            <option value="disabled">{{ copy.disabled }}</option>
+          </select>
           <ElButton class="flow-button secondary-button" :disabled="busy" @click="load">{{ copy.refresh }}</ElButton>
         </div>
-        <div v-if="!providers.length" class="developer-empty">
-          <h3>{{ copy.empty }}</h3>
-          <p>{{ copy.emptyHint }}</p>
-        </div>
-        <details
-          v-for="provider in providers" :id="'upstream-details-' + provider.id" :key="provider.id"
-          class="developer-record"
-        >
-          <summary class="developer-row">
-            <span class="developer-app-identity">
-              <strong>{{ provider.displayName }}</strong>
-              <code>{{ provider.id }}</code>
-            </span>
-            <span class="developer-app-profile">{{ copy[provider.source] }}</span>
-            <span class="developer-app-status" :data-active="provider.enabled && provider.available !== false">
-              {{ providerStatus(provider) }}
-            </span>
-            <span class="developer-row-control">
-              <span class="developer-show-detail">{{ copy.open }}</span>
-              <span class="developer-hide-detail">{{ copy.close }}</span>
-            </span>
-          </summary>
-          <div class="developer-record-content">
-            <dl class="developer-record-fields">
-              <div>
-                <dt>{{ copy.providerKind }}</dt>
-                <dd>{{ copy.names[provider.kind] }}</dd>
-              </div>
-              <div v-if="provider.issuer">
-                <dt>{{ copy.issuer }}</dt>
-                <dd><code>{{ provider.issuer }}</code></dd>
-              </div>
-              <div>
-                <dt>{{ copy.clientId }}</dt>
-                <dd><code>{{ provider.clientId }}</code></dd>
-              </div>
-              <div>
-                <dt>{{ copy.secret }}</dt>
-                <dd>{{ provider.hasSecret ? copy.secretPresent : copy.secretMissing }}</dd>
-              </div>
-            </dl>
-            <p v-if="provider.kind !== 'github'" class="developer-hint provider-trust-note">
-              {{ provider.trustVerifiedEmail ? copy.trustEnabled : copy.trustDisabled }}
-            </p>
-            <div class="provider-callback">
-              <label :for="'provider-callback-' + provider.id" class="developer-label">{{ copy.callback }}</label>
-              <div class="developer-secret">
-                <input :id="'provider-callback-' + provider.id" :value="provider.callbackUri" readonly spellcheck="false">
-                <ElButton class="flow-button secondary-button" @click="copyCallback(provider)">{{ copy.copyCallback }}</ElButton>
-              </div>
-              <p class="developer-hint">{{ copy.callbackHint }}</p>
-              <p v-if="clipboard?.id === provider.id" class="developer-copy-note" role="status">{{ copy[clipboard.status] }}</p>
-            </div>
-            <p v-if="provider.source === 'deployment'" class="developer-hint provider-readonly-note">{{ copy.deploymentHint }}</p>
-            <div v-else class="developer-actions developer-record-actions">
-              <ElButton class="flow-button secondary-button" :disabled="busy" @click="openForm(provider)">{{ copy.edit }}</ElButton>
-              <ElButton
-                class="flow-button secondary-button" :class="{ 'developer-danger-text': provider.enabled }"
-                :disabled="busy" @click="confirmToggle(provider)"
-              >{{ provider.enabled ? copy.disable : copy.enable }}</ElButton>
-            </div>
+        <div v-if="!providers.length" class="provider-empty">
+          <span class="provider-mark"><PortalIcon name="globe" /></span>
+          <div>
+            <h3>{{ copy.empty }}</h3>
+            <p>{{ copy.emptyHint }}</p>
+            <ElButton
+              id="provider-add-empty" class="flow-button" type="primary" :disabled="busy" @click="openForm()"
+            >{{ copy.add }}</ElButton>
           </div>
-        </details>
+        </div>
+        <div v-else-if="!visibleProviders.length" class="provider-empty">
+          <span class="provider-mark"><PortalIcon name="search" /></span>
+          <div>
+            <h3>{{ copy.noMatches }}</h3>
+            <ElButton class="flow-button secondary-button" @click="resetFilters">{{ copy.resetFilters }}</ElButton>
+          </div>
+        </div>
+        <ProviderEntry
+          v-for="provider in visibleProviders" :key="provider.id"
+          :provider="provider" :issuer="providerIssuer(provider)" :expanded="expanded === provider.id" :busy="busy"
+          @expand="toggleDetails(provider.id)" @edit="openForm(provider)" @toggle-enabled="confirmToggle(provider)"
+        />
       </section>
     </template>
     <PortalActionDialog

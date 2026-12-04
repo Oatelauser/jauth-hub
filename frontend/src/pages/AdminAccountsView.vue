@@ -7,10 +7,7 @@ import {
 } from '../api/accountLifecycle'
 import type { PortalIssue } from '../api/portal'
 import { accountLifecycleMessages } from '../locales/accountLifecycle'
-import { adminMessages } from '../locales/admin'
 import { messages } from '../locales/messages'
-import { recoveryMessages } from '../locales/recovery'
-import { auditMessages } from '../locales/securityAudit'
 import AdminAccountDetails from './AdminAccountDetails.vue'
 import PortalActionDialog, { type PortalDialogState } from './PortalActionDialog.vue'
 import '../styles/developer.css'
@@ -133,12 +130,6 @@ onMounted(loadAccounts)
 
 <template>
   <section class="developer-workspace" aria-labelledby="managed-accounts-title">
-    <nav class="account-nav developer-back" :aria-label="copy.title">
-      <a href="/account/connections" class="flow-link">{{ adminMessages['zh-CN'].account }}</a>
-      <a v-if="loaded" href="/admin/catalog" class="flow-link">{{ adminMessages['zh-CN'].title }}</a>
-      <a v-if="loaded" href="/admin/recovery" class="flow-link">{{ recoveryMessages['zh-CN'].admin.title }}</a>
-      <a v-if="loaded" href="/admin/audit" class="flow-link">{{ auditMessages['zh-CN'].title }}</a>
-    </nav>
     <header class="developer-header">
       <div>
         <h1 id="managed-accounts-title" class="flow-title">{{ copy.title }}</h1>

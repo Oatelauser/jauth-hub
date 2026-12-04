@@ -19,6 +19,7 @@ export const auditMessages = {
     peerIp: '连接地址',
     userAgent: '浏览器或客户端信息',
     events: {
+      'admin.bootstrapped': '初始化管理员',
       'account.deletion_requested': '申请删除账号',
       'account.deletion_started': '开始处理删除申请',
       'account.deleted': '删除账号',
@@ -62,6 +63,7 @@ export const auditMessages = {
     peerIp: 'Connection address',
     userAgent: 'Browser or client information',
     events: {
+      'admin.bootstrapped': 'Initialized the administrator',
       'account.deletion_requested': 'Requested account deletion',
       'account.deletion_started': 'Started processing account deletion',
       'account.deleted': 'Deleted an account',

@@ -4,7 +4,6 @@ import { ElButton } from 'element-plus/es/components/button/index.mjs'
 import type { PortalIssue } from '../api/portal'
 import { getSecurityAudit, type AuditEntry, type AuditFilter } from '../api/securityAudit'
 import { accountLifecycleMessages, formatAccountDate } from '../locales/accountLifecycle'
-import { adminMessages } from '../locales/admin'
 import { messages } from '../locales/messages'
 import { auditMessages } from '../locales/securityAudit'
 import '../styles/developer.css'
@@ -83,10 +82,6 @@ onMounted(() => load())
 
 <template>
   <section class="developer-workspace" aria-labelledby="security-audit-title">
-    <nav class="account-nav developer-back" :aria-label="copy.title">
-      <a class="flow-link" href="/account/connections">{{ adminMessages['zh-CN'].account }}</a>
-      <a v-if="loaded" class="flow-link" href="/admin/accounts">{{ lifecycle.admin.title }}</a>
-    </nav>
     <header class="developer-header">
       <div>
         <h1 id="security-audit-title" class="flow-title">{{ copy.title }}</h1>

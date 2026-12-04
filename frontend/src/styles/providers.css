@@ -1,3 +1,195 @@
+.provider-workspace {
+  width: min(100%, var(--workspace-width));
+}
+
+.provider-heading,
+.provider-heading-actions,
+.provider-filters,
+.provider-search {
+  display: flex;
+  align-items: center;
+}
+
+.provider-heading {
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.provider-heading h1 {
+  font-size: clamp(1.9rem, 3vw, 2.65rem);
+}
+
+.provider-heading .flow-intro {
+  margin: var(--space-2xs) 0 0;
+  font-size: 0.95rem;
+}
+
+.provider-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-sm);
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-focus) 9%, var(--color-surface));
+}
+
+.provider-heading-actions,
+.provider-filters {
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.provider-heading-actions .el-button + .el-button,
+.provider-filters .el-button + .el-button {
+  margin-inline-start: 0;
+}
+
+.provider-directory {
+  margin-block-start: var(--space-xl);
+  padding-block-start: var(--space-md);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.provider-directory h2,
+.provider-preview h2,
+.provider-empty h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.5;
+}
+
+.provider-directory h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.provider-count {
+  min-width: 1.45rem;
+  padding-inline: var(--space-2xs);
+  border-radius: var(--radius-panel);
+  background: var(--color-muted-surface);
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.provider-filters {
+  margin-block: var(--space-sm) var(--space-md);
+}
+
+.provider-search,
+.provider-filters select {
+  min-height: var(--control-height);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.provider-search {
+  flex: 1 1 15rem;
+  max-width: 25rem;
+  gap: var(--space-2xs);
+  padding-inline-start: var(--space-xs);
+  color: var(--color-muted);
+}
+
+.provider-search svg,
+.provider-preview-list svg,
+.provider-notice svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.provider-search input {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2xs) var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.provider-filters select {
+  max-width: 100%;
+  padding-inline: var(--space-xs);
+}
+
+.provider-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: var(--radius-control);
+  background: var(--color-muted-surface);
+  color: var(--color-muted);
+}
+
+.provider-mark[data-readonly=true] {
+  background: color-mix(in srgb, var(--color-focus) 12%, var(--color-surface));
+  color: var(--color-action);
+}
+
+.provider-mark svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.provider-empty,
+.provider-preview,
+.provider-callback-guide {
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.provider-empty,
+.provider-preview,
+.provider-editor {
+  margin-block-start: var(--space-md);
+}
+
+.provider-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+
+.provider-empty p,
+.provider-preview p {
+  margin: var(--space-2xs) 0 0;
+  color: var(--color-muted);
+}
+
+.provider-empty .el-button {
+  margin-block-start: var(--space-xs);
+}
+
+.provider-preview-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.provider-preview-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+}
+
 .provider-callback,
 .provider-readonly-note,
 .provider-trust-note {
@@ -6,6 +198,15 @@
 
 .provider-callback .developer-hint {
   margin-block-start: var(--space-2xs);
+}
+
+.provider-callback-guide {
+  background: var(--color-muted-surface);
+}
+
+.provider-callback-guide .developer-label {
+  display: block;
+  margin-block-end: var(--space-2xs);
 }
 
 .provider-config-form .flow-check {
@@ -17,6 +218,20 @@
 }
 
 @media (width <= 36rem) {
+  .provider-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+
+  .provider-directory {
+    margin-block-start: var(--space-lg);
+  }
+
+  .provider-search {
+    flex-basis: 100%;
+  }
+
   .provider-callback .developer-secret {
     flex-wrap: wrap;
   }

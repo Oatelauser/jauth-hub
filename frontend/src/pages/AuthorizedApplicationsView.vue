@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { ElButton } from 'element-plus/es/components/button/index.mjs'
 import {
   getAuthorizedApplications,
@@ -7,8 +7,10 @@ import {
   type AuthorizedApplication,
   type CsrfFields,
 } from '../api/authorization'
+import PortalIcon from '../components/PortalIcon.vue'
 import { messages } from '../locales/messages'
 import ConfirmAccountAction from './ConfirmAccountAction.vue'
+import '../styles/account-workspace.css'
 
 type ApplicationsView =
   | { kind: 'loading' | 'unauthorized' | 'unreachable' }
@@ -31,6 +33,13 @@ async function loadApplications() {
   const [applications, csrf] = await Promise.all([getAuthorizedApplications(), getCsrfFields()])
   if (applications.ok && csrf.ok && csrf.data.authenticated) {
     view.value = { kind: 'ready', applications: applications.data.applications, csrf: csrf.data }
+    const anchor = window.location.hash.slice(1)
+    if (anchor.startsWith('grant-')) {
+      await nextTick()
+      const row = document.getElementById(anchor)
+      row?.focus({ preventScroll: true })
+      row?.scrollIntoView({ block: 'start' })
+    }
     return
   }
   const signedOut = (!applications.ok && applications.issue === 'unauthorized')
@@ -46,8 +55,11 @@ onMounted(loadApplications)
 </script>
 
 <template>
-  <section class="flow-card applications-panel" aria-labelledby="applications-title">
-    <h1 id="applications-title" class="flow-title">{{ copy.title }}</h1>
+  <section class="account-workspace" aria-labelledby="applications-title">
+    <header class="account-page-heading">
+      <h1 id="applications-title" class="flow-title">{{ copy.title }}</h1>
+      <p v-if="view.kind === 'ready'" class="flow-intro">{{ copy.description }}</p>
+    </header>
     <p v-if="view.kind === 'loading'" class="flow-message" role="status">{{ copy.loading }}</p>
     <div v-else-if="view.kind === 'unauthorized' || view.kind === 'unreachable'">
       <p class="flow-message" data-tone="error" role="alert">{{ copy.errors[view.kind] }}</p>
@@ -56,14 +68,14 @@ onMounted(loadApplications)
       </ElButton>
       <a v-else class="flow-link" href="/login">{{ messages.auth.returnToLogin }}</a>
     </div>
-    <template v-else-if="view.kind === 'ready'">
-      <p class="flow-intro">{{ copy.description }}</p>
+    <section v-else-if="view.kind === 'ready'" class="account-panel applications-panel">
       <p v-if="postError" class="flow-message" data-tone="error" role="alert">{{ postError }}</p>
       <p v-else-if="revoked" class="flow-message" role="status">{{ copy.revoked }}</p>
       <p v-if="!view.applications.length" class="flow-message" role="status">{{ copy.empty }}</p>
       <ul v-else class="application-list">
-        <li v-for="app in view.applications" :key="app.id" class="application-row">
+        <li v-for="app in view.applications" :id="'grant-' + encodeURIComponent(app.id)" :key="app.id" class="application-row" tabindex="-1">
           <div class="application-heading">
+            <span class="account-summary-icon"><PortalIcon name="layers" /></span>
             <div class="application-identity">
               <h2>{{ app.name }}</h2>
               <span class="application-meta">{{ copy.clientId }} <code>{{ app.clientId }}</code></span>
@@ -89,8 +101,6 @@ onMounted(loadApplications)
         </li>
       </ul>
 
-      <a class="flow-link" href="/account/connections">{{ messages.auth.login.connections }}</a>
-
       <ConfirmAccountAction
         v-if="selectedApplication"
         :title="revokeTitle(selectedApplication)"
@@ -102,13 +112,13 @@ onMounted(loadApplications)
         :pending-label="copy.revoking"
         @close="selectedApplication = undefined"
       />
-    </template>
+    </section>
   </section>
 </template>
 
 <style scoped>
 .applications-panel {
-  width: min(100%, 42rem);
+  width: min(100%, var(--content-width));
 }
 
 .application-list,
@@ -118,24 +128,24 @@ onMounted(loadApplications)
 }
 
 .application-list {
-  margin: var(--space-md) 0 var(--space-xs);
+  margin: 0;
 }
 
 .application-row {
   display: grid;
   gap: var(--space-2xs);
   padding-block: var(--space-sm);
-  border-block-start: 1px solid var(--color-border);
+  scroll-margin-block-start: calc(var(--control-height) + var(--space-lg));
 }
 
-.application-row:last-child {
-  border-block-end: 1px solid var(--color-border);
+.application-row + .application-row {
+  border-block-start: 1px solid var(--color-border);
 }
 
 .application-heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   column-gap: var(--space-xs);
   row-gap: var(--space-2xs);
 }
@@ -178,8 +188,12 @@ onMounted(loadApplications)
 
 @media (max-width: 500px) {
   .application-heading {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .application-heading > .flow-button {
+    grid-column: 2;
+    justify-self: start;
   }
 }
 </style>

@@ -14,9 +14,11 @@ import {
 } from '../api/developer'
 import { developerMessages } from '../locales/developer'
 import { messages } from '../locales/messages'
+import PortalIcon from '../components/PortalIcon.vue'
 import PortalActionDialog, { type PortalDialogState } from './PortalActionDialog.vue'
 import DeveloperApplicationForm from './DeveloperApplicationForm.vue'
 import '../styles/developer.css'
+import '../styles/developer-apps.css'
 
 const copy = developerMessages['zh-CN']
 type DeveloperDialogState =
@@ -32,6 +34,18 @@ const editorIssue = ref<DeveloperIssue>()
 const dialogIssue = ref<DeveloperIssue>()
 const saving = ref(false)
 const notice = ref('')
+const search = ref('')
+const filter = ref<'all' | 'public' | 'confidential' | 'enabled' | 'disabled'>('all')
+const visibleApplications = computed(() => {
+  const query = search.value.trim().toLocaleLowerCase()
+  return applications.value.filter(application => {
+    if (filter.value === 'enabled' && !application.enabled) return false
+    if (filter.value === 'disabled' && application.enabled) return false
+    if ((filter.value === 'public' || filter.value === 'confidential') && application.profile !== filter.value) return false
+    return !query || [application.name, application.clientId, application.resourceId, resourceName(application.resourceId)]
+      .some(value => value.toLocaleLowerCase().includes(query))
+  })
+})
 let editorTrigger: HTMLElement | undefined
 const dialogContent = computed<PortalDialogState | undefined>(() => {
   const current = dialog.value
@@ -174,18 +188,17 @@ onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
 </script>
 
 <template>
-  <section class="developer-workspace" aria-labelledby="developer-title">
-    <a class="flow-link developer-back" href="/account/connections">{{ copy.account }}</a>
+  <section class="developer-workspace developer-apps" aria-labelledby="developer-title">
     <header class="developer-header">
       <div>
         <h1 id="developer-title" class="flow-title">{{ copy.title }}</h1>
         <p class="flow-intro">{{ copy.intro }}</p>
       </div>
       <ElButton
-        v-if="!loading && !loadIssue && !editor" id="developer-create" class="flow-button" type="primary"
+        v-if="!loading && !loadIssue && !editor && applications.length" id="developer-create" class="flow-button developer-create" type="primary"
         :disabled="!resources.length" @click="openEditor()"
       >
-        {{ copy.create }}
+        <PortalIcon name="plus" />{{ copy.create }}
       </ElButton>
     </header>
 
@@ -205,58 +218,92 @@ onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
       />
       <section v-show="!editor" class="developer-list" aria-labelledby="developer-list-title">
         <div class="developer-list-heading">
-          <h2 id="developer-list-title">{{ copy.list }}</h2>
-          <ElButton class="flow-button secondary-button" @click="load">{{ copy.reload }}</ElButton>
+          <h2 id="developer-list-title">
+            {{ copy.list }} <span class="developer-app-count">{{ applications.length }}</span>
+          </h2>
+          <button type="button" class="flow-link text-button developer-refresh" @click="load">{{ copy.reload }}</button>
         </div>
-        <div v-if="applications.length === 0" class="developer-empty">
-          <h3>{{ copy.empty }}</h3>
-          <p>{{ resources.length ? copy.emptyHint : copy.noResources }}</p>
+        <div v-if="applications.length" class="developer-app-filters">
+          <label class="developer-search">
+            <PortalIcon name="search" />
+            <input v-model="search" type="search" :aria-label="copy.search" :placeholder="copy.search">
+          </label>
+          <select v-model="filter" class="flow-input" :aria-label="copy.filter">
+            <option value="all">{{ copy.all }}</option>
+            <option value="confidential">{{ copy.confidential }}</option>
+            <option value="public">{{ copy.public }}</option>
+            <option value="enabled">{{ copy.enabled }}</option>
+            <option value="disabled">{{ copy.disabled }}</option>
+          </select>
         </div>
-        <details v-for="application in applications" :key="application.id" class="developer-record">
-          <summary class="developer-row">
-            <span class="developer-app-identity">
-              <strong>{{ application.name }}</strong>
-              <code :aria-label="copy.clientId + ' ' + application.clientId">{{ application.clientId }}</code>
-            </span>
-            <span class="developer-app-profile">{{ copy[application.profile] }}</span>
-            <span class="developer-app-status" :data-active="application.enabled">
-              {{ application.enabled ? copy.enabled : copy.disabled }}
-            </span>
-            <span class="developer-row-control">
-              <span class="developer-show-detail">{{ copy.configuration }}</span>
-              <span class="developer-hide-detail">{{ copy.hideConfiguration }}</span>
-            </span>
-          </summary>
-          <div class="developer-record-content">
-            <dl class="developer-record-fields">
+        <div v-if="!applications.length" class="developer-empty developer-app-empty">
+          <span class="developer-app-mark"><PortalIcon name="apps" /></span>
+          <div>
+            <h3>{{ copy.empty }}</h3>
+            <p>{{ resources.length ? copy.emptyHint : copy.noResources }}</p>
+          </div>
+          <ElButton
+            v-if="resources.length" id="developer-create" class="flow-button developer-create" type="primary"
+            @click="openEditor()"
+          >
+            <PortalIcon name="plus" />{{ copy.create }}
+          </ElButton>
+        </div>
+        <p v-else-if="!visibleApplications.length" class="flow-message" role="status">{{ copy.noMatches }}</p>
+        <div v-else class="developer-app-grid">
+          <article
+            v-for="application in visibleApplications" :key="application.id" class="developer-app-card"
+            :aria-labelledby="'application-title-' + application.id"
+          >
+            <header class="developer-app-mast">
+              <span class="developer-app-mark" :data-profile="application.profile">
+                <PortalIcon :name="application.profile === 'public' ? 'apps' : 'layers'" />
+              </span>
+              <span class="developer-app-pill" :data-active="application.enabled">
+                {{ application.enabled ? copy.enabled : copy.disabled }}
+              </span>
+            </header>
+            <h3 :id="'application-title-' + application.id">{{ application.name }}</h3>
+            <code class="developer-app-id" :aria-label="copy.clientId + ' ' + application.clientId">{{ application.clientId }}</code>
+            <dl class="developer-app-facts">
               <div>
-                <dt>{{ copy.resource }}</dt>
-                <dd>{{ resourceName(application.resourceId) }}</dd>
+                <dt>{{ copy.profile }}</dt><dd>{{ copy[application.profile] }}</dd>
               </div>
               <div>
-                <dt>{{ copy.scopes }}</dt>
-                <dd><code v-for="scope in application.scopes" :key="scope">{{ scope }}</code></dd>
-              </div>
-              <div class="developer-record-redirects">
-                <dt>{{ copy.redirectUris }}</dt>
-                <dd><code v-for="uri in application.redirectUris" :key="uri">{{ uri }}</code></dd>
+                <dt>{{ copy.resource }}</dt><dd>{{ resourceName(application.resourceId) }}</dd>
               </div>
             </dl>
-            <p v-if="application.profile === 'confidential' && application.activeCredentials !== undefined">
-              {{ copy.activeCredentials.replace('{count}', String(application.activeCredentials)) }}
-            </p>
-            <div class="developer-actions developer-record-actions">
-              <ElButton class="flow-button secondary-button" @click="openEditor(application)">{{ copy.edit }}</ElButton>
-              <ElButton
-                v-for="action in availableActions(application)" :key="action" class="flow-button secondary-button"
-                :class="{ 'developer-danger-text': action === 'disable' || action === 'replace-secret' }"
-                @click="openAction(action, application)"
-              >
-                {{ action === 'replace-secret' ? copy.replaceSecret : copy[action] }}
-              </ElButton>
-            </div>
-          </div>
-        </details>
+            <details class="developer-app-details">
+              <summary>
+                <span>{{ copy.manage }}</span>
+                <PortalIcon name="chevron-right" />
+              </summary>
+              <dl class="developer-record-fields">
+                <div>
+                  <dt>{{ copy.scopes }}</dt>
+                  <dd><code v-for="scope in application.scopes" :key="scope">{{ scope }}</code></dd>
+                </div>
+                <div class="developer-record-redirects">
+                  <dt>{{ copy.redirectUris }}</dt>
+                  <dd><code v-for="uri in application.redirectUris" :key="uri">{{ uri }}</code></dd>
+                </div>
+              </dl>
+              <p v-if="application.profile === 'confidential' && application.activeCredentials !== undefined">
+                {{ copy.activeCredentials.replace('{count}', String(application.activeCredentials)) }}
+              </p>
+              <div class="developer-actions developer-record-actions">
+                <ElButton class="flow-button secondary-button" @click="openEditor(application)">{{ copy.edit }}</ElButton>
+                <ElButton
+                  v-for="action in availableActions(application)" :key="action" class="flow-button secondary-button"
+                  :class="{ 'developer-danger-text': action === 'disable' || action === 'replace-secret' }"
+                  @click="openAction(action, application)"
+                >
+                  {{ action === 'replace-secret' ? copy.replaceSecret : copy[action] }}
+                </ElButton>
+              </div>
+            </details>
+          </article>
+        </div>
       </section>
     </template>
     <PortalActionDialog

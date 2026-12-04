@@ -1,0 +1,206 @@
+.admin-overview {
+  width: min(100%, 72.5rem);
+  margin-inline: auto;
+}
+
+.admin-overview .flow-title {
+  font-size: clamp(2rem, 4vw, 2.75rem);
+}
+
+.admin-overview .flow-intro {
+  margin-block-end: 0;
+}
+
+.overview-retry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.overview-metrics,
+.overview-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: var(--space-xl) var(--space-lg);
+  padding-block: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-muted-surface);
+}
+
+.overview-metrics li + li {
+  border-inline-start: 1px solid var(--color-border);
+}
+
+.overview-metrics a,
+.overview-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  padding: var(--space-xs);
+  color: inherit;
+  text-decoration: none;
+}
+
+.overview-metrics a {
+  margin-inline: var(--space-sm);
+  padding-inline: var(--space-xs);
+  border-radius: var(--radius-control);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.overview-metrics a:hover,
+a.overview-row:hover {
+  color: var(--color-action);
+  background: color-mix(in srgb, var(--color-focus) 8%, var(--color-muted-surface));
+}
+
+.overview-metrics strong {
+  display: block;
+  color: var(--color-text);
+  font-size: clamp(1.25rem, 3vw, 2.25rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.overview-mark {
+  display: inline-grid;
+  inline-size: 2.4rem;
+  block-size: 2.4rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--color-action);
+  background: color-mix(in srgb, var(--color-focus) 14%, var(--color-muted-surface));
+}
+
+.overview-task-mark {
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 13%, var(--color-surface));
+}
+
+.overview-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+}
+
+.overview-section {
+  padding-block-start: var(--space-sm);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.overview-section > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-block-end: var(--space-xs);
+}
+
+.overview-section h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+
+.overview-count,
+.overview-pill {
+  display: inline-block;
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: 2em;
+  background: var(--color-muted-surface);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.overview-count {
+  margin-inline-start: var(--space-2xs);
+  padding-inline: var(--space-2xs);
+  vertical-align: middle;
+}
+
+.overview-pill[data-enabled=true] {
+  color: var(--color-action);
+  background: color-mix(in srgb, var(--color-focus) 12%, var(--color-muted-surface));
+}
+
+.overview-more,
+.overview-row-action {
+  color: var(--color-action);
+  font-size: 0.86rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.overview-more:hover {
+  text-decoration: underline;
+}
+
+.overview-row-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.overview-rows > li + li {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.overview-row {
+  padding-block: var(--space-sm);
+  padding-inline: 0;
+  overflow-wrap: anywhere;
+}
+
+.overview-row strong,
+.overview-row small {
+  display: block;
+}
+
+.overview-row small,
+.overview-row time,
+.overview-empty {
+  color: var(--color-muted);
+  font-size: 0.86rem;
+}
+
+.overview-audit {
+  margin-block-start: var(--space-lg);
+}
+
+@media (width <= 47rem) {
+  .overview-metrics,
+  .overview-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .overview-metrics li + li {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--color-border);
+  }
+}
+
+@media (width <= 31rem) {
+  .overview-audit .overview-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .overview-audit time {
+    grid-column: 2;
+  }
+}

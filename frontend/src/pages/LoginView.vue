@@ -5,11 +5,14 @@ import { getCsrfFields, getLoginProviders, isGenericProviderId, type CsrfFields,
 import { getServiceReadiness } from '../api/readiness'
 import { getLocalRegistration } from '../api/registration'
 import atrium from '../assets/atrium.webp'
+import PortalIcon from '../components/PortalIcon.vue'
 import { formatProviderName, messages } from '../locales/messages'
 import { recoveryMessages } from '../locales/recovery'
+import { shellMessages } from '../locales/shell'
 
 const copy = messages.auth.login
 const recovery = recoveryMessages['zh-CN']
+const shellCopy = shellMessages['zh-CN']
 const query = new URLSearchParams(window.location.search)
 const invalidCredentials = query.has('error')
 const rateLimited = query.has('rate_limited')
@@ -37,6 +40,7 @@ async function loadForm() {
   const result = await getCsrfFields()
   if (result.ok) {
     fields.value = result.data
+    if (result.data.authenticated && query.has('authenticated')) window.location.replace('/account')
   } else {
     serviceIssue.value = await getServiceReadiness() === 'notReady' ? copy.notReady : copy.failed
   }
@@ -105,10 +109,13 @@ onMounted(() => {
         <input id="login-username" name="username" autocomplete="username" autocapitalize="none" maxlength="128" required>
         <label for="login-password">{{ copy.password }}</label>
         <input id="login-password" type="password" name="password" autocomplete="current-password" maxlength="256" required>
-        <label class="flow-check remember-login">
-          <input v-model="remember" type="checkbox" name="remember" value="true">
-          <span>{{ copy.remember }}</span>
-        </label>
+        <div class="login-options">
+          <label class="flow-check remember-login">
+            <input v-model="remember" type="checkbox" name="remember" value="true">
+            <span>{{ copy.remember }}</span>
+          </label>
+          <a class="flow-link recovery-link" href="/password/forgot">{{ recovery.forgot.link }}</a>
+        </div>
         <ElButton class="flow-button login-button" type="primary" native-type="submit" :aria-disabled="submitting">
           {{ submitting ? copy.signingIn : copy.submit }}
         </ElButton>
@@ -118,9 +125,8 @@ onMounted(() => {
         <p class="flow-message" data-tone="error" role="alert">{{ serviceIssue }}</p>
         <ElButton class="flow-button login-button" type="primary" @click="loadForm">{{ copy.retry }}</ElButton>
       </div>
-      <a v-if="fields?.authenticated" class="flow-link" href="/account/connections">{{ copy.connections }}</a>
-      <a v-if="fields && !fields.authenticated && !expired" class="flow-link recovery-link" href="/password/forgot">
-        {{ recovery.forgot.link }}
+      <a v-if="fields?.authenticated" class="flow-link account-entry" href="/account">
+        {{ shellCopy.sections.account }} <PortalIcon name="arrow-right" />
       </a>
       <section
         v-if="fields && !fields.authenticated && !expired && (providers.length || providerListFailed)"
@@ -130,9 +136,12 @@ onMounted(() => {
         <h2 id="providers-title">{{ copy.providers }}</h2>
         <ul v-if="providers.length" class="provider-list">
           <li v-for="provider in providers" :key="provider.id">
-            <a :href="'/oauth2/authorization/' + encodeURIComponent(provider.id) + (remember ? '?remember=true' : '')" class="provider-link">
-              {{ formatProviderName(copy.providerSignIn, provider.name) }}
-              <span v-if="isGenericProviderId(provider.id)" class="provider-protocol-mark" aria-hidden="true">OIDC</span>
+            <a
+              :href="'/oauth2/authorization/' + encodeURIComponent(provider.id) + (remember ? '?remember=true' : '')"
+              :aria-label="formatProviderName(copy.providerSignIn, provider.name)" class="provider-link"
+            >
+              <PortalIcon :name="provider.id === 'github' ? 'git-fork' : isGenericProviderId(provider.id) ? 'network' : 'globe'" />
+              <span>{{ provider.name }}</span>
             </a>
           </li>
         </ul>
@@ -208,39 +217,50 @@ input:not([type=hidden], [type=checkbox]) + label:not(.remember-login) {
   margin-block-start: var(--space-xs);
 }
 
-.remember-login {
+.login-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  justify-self: start;
   margin-block-start: var(--space-2xs);
 }
 
+.remember-login { align-items: center; }
+
 .login-button {
   width: 100%;
+  margin-block-start: var(--space-2xs);
+}
+
+.signup-link { margin-block-start: var(--space-sm); }
+.recovery-link { font-size: 0.9rem; }
+.account-entry { gap: var(--space-2xs); }
+
+.provider-panel {
   margin-block-start: var(--space-md);
 }
 
-.signup-link,
-.recovery-link {
-  margin-block-start: var(--space-sm);
-}
-
-.provider-panel {
-  margin-block-start: var(--space-lg);
-  padding-block-start: var(--space-sm);
-  border-block-start: 1px solid var(--color-border);
-}
-
 .provider-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
   margin: 0 0 var(--space-xs);
   color: var(--color-muted);
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.provider-panel h2::before,
+.provider-panel h2::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid var(--color-border);
 }
 
 .provider-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: var(--space-xs);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+  gap: var(--space-2xs);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -250,6 +270,7 @@ input:not([type=hidden], [type=checkbox]) + label:not(.remember-login) {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2xs);
   min-height: var(--control-height);
   padding: var(--space-2xs) var(--space-xs);
   border: 1px solid var(--color-control-border);
@@ -257,6 +278,7 @@ input:not([type=hidden], [type=checkbox]) + label:not(.remember-login) {
   color: var(--color-action);
   text-decoration: none;
   text-align: center;
+  font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
 

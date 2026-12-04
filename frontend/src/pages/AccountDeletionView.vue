@@ -7,6 +7,7 @@ import { accountLifecycleMessages, formatAccountDate } from '../locales/accountL
 import { messages } from '../locales/messages'
 import PortalActionDialog, { type PortalDialogState } from './PortalActionDialog.vue'
 import '../styles/developer.css'
+import '../styles/account-workspace.css'
 
 const { common, self: copy } = accountLifecycleMessages['zh-CN']
 const loading = ref(true)
@@ -55,7 +56,7 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="flow-card" aria-labelledby="account-deletion-title">
+  <section class="account-settings flow-card" aria-labelledby="account-deletion-title">
     <h1 id="account-deletion-title" class="flow-title">{{ copy.title }}</h1>
     <a class="flow-link" href="/account/security">{{ copy.back }}</a>
     <p v-if="loading" class="flow-message" role="status">{{ common.waiting }}</p>

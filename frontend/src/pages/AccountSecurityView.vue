@@ -7,6 +7,7 @@ import { messages } from '../locales/messages'
 import { recoveryMessages } from '../locales/recovery'
 import NewPasswordFields from './NewPasswordFields.vue'
 import PortalReloginButton from './PortalReloginButton.vue'
+import '../styles/account-workspace.css'
 
 const recovery = recoveryMessages['zh-CN']
 const copy = recovery.password
@@ -42,9 +43,9 @@ onMounted(loadSettings)
 </script>
 
 <template>
-  <section class="flow-card" aria-labelledby="account-security-title">
+  <section class="account-settings flow-card" aria-labelledby="account-security-title">
     <h1 id="account-security-title" class="flow-title">{{ copy.title }}</h1>
-    <a class="flow-link security-back" href="/account/connections">{{ copy.back }}</a>
+    <a v-if="settings?.ok" class="flow-link security-back" href="/account/connections#mfa-settings-title">{{ messages.auth.mfa.settingsTitle }}</a>
     <p v-if="loading" class="flow-message" role="status">{{ recovery.loading }}</p>
     <template v-else-if="settings?.ok">
       <h2 class="security-section-title">{{ copy.section }}</h2>

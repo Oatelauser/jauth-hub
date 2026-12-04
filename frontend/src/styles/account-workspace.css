@@ -1,0 +1,294 @@
+.account-overview {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.account-hero {
+  --account-hero-dark: color-mix(in srgb, var(--color-action) 60%, black);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: clamp(15.5rem, 20vw, 19.375rem);
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  color: var(--color-surface);
+  background: var(--account-hero-dark);
+}
+
+.account-hero img,
+.account-hero::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.account-hero img {
+  z-index: -2;
+  object-fit: cover;
+  object-position: 65% 12%;
+}
+
+.account-hero::before {
+  z-index: -1;
+  content: "";
+  background: linear-gradient(90deg, var(--account-hero-dark), color-mix(in srgb, var(--account-hero-dark) 86%, transparent) 31%, color-mix(in srgb, var(--account-hero-dark) 36%, transparent) 56%, transparent 81%);
+}
+
+.account-hero-content {
+  width: min(55%, 34.5rem);
+  padding: clamp(var(--space-md), 3.1vw, var(--space-xl));
+}
+
+.account-hero h1 {
+  margin: 0 0 var(--space-xs);
+  color: inherit;
+  font-size: clamp(2rem, 3.5vw, 3.3rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.055em;
+}
+
+.account-hero-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.account-hero-status svg {
+  flex-shrink: 0;
+}
+
+.account-hero-hint {
+  margin: var(--space-2xs) 0 0;
+  font-size: 0.85rem;
+}
+
+.account-hero-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--control-height);
+  margin-block-start: var(--space-sm);
+  padding-inline: var(--space-sm);
+  border-radius: var(--control-height);
+  background: var(--color-surface);
+  color: var(--color-action);
+  font-weight: 650;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.account-hero-action:hover {
+  background: var(--color-muted-surface);
+}
+
+.account-hero-action:focus-visible {
+  outline-color: var(--color-surface);
+}
+
+.account-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.33fr) minmax(0, 1fr);
+  gap: var(--space-md);
+}
+
+.account-panel {
+  min-width: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.account-panel-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--control-height);
+  padding-block: var(--space-xs);
+}
+.account-panel-empty .account-panel-message { margin: 0; }
+
+.account-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  margin-block-end: var(--space-xs);
+}
+
+.account-panel-heading h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  letter-spacing: -0.025em;
+}
+
+.account-panel-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--space-md);
+  min-height: var(--space-md);
+  margin-inline-start: var(--space-2xs);
+  padding-inline: var(--space-2xs);
+  border-radius: var(--control-height);
+  background: var(--color-muted-surface);
+  color: var(--color-action);
+  font-size: 0.8rem;
+  vertical-align: middle;
+}
+
+.account-panel-link {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--space-2xs);
+  min-height: var(--control-height);
+  color: var(--color-action);
+  font-size: 0.85rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.account-panel-link:hover {
+  text-decoration: underline;
+}
+
+.account-summary-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-summary-list li + li {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.account-summary-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: calc(var(--control-height) + var(--space-md));
+  padding-block: var(--space-xs);
+  color: var(--color-action);
+  text-decoration: none;
+}
+
+.account-summary-row:hover {
+  background: var(--color-muted-surface);
+}
+
+.account-summary-row > svg {
+  flex: none;
+}
+
+.account-summary-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: var(--radius-control);
+  background: var(--color-muted-surface);
+}
+
+.account-summary-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.account-summary-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.account-summary-copy strong,
+.account-summary-count {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.account-summary-copy > span,
+.account-panel-message {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.account-summary-count {
+  white-space: nowrap;
+}
+
+.account-panel-message {
+  margin-block: var(--space-xs);
+}
+
+.account-overview-state {
+  max-width: var(--consent-width);
+}
+
+.account-settings.flow-card {
+  margin-inline: 0;
+  padding: clamp(var(--space-md), 3vw, var(--space-xl));
+}
+
+@media (width <= 45rem) {
+  .account-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+
+  .account-hero {
+    min-height: 14rem;
+  }
+
+  .account-hero-content {
+    width: min(90%, 24rem);
+  }
+
+  .account-hero img {
+    object-position: 67% 36%;
+  }
+
+  .account-hero::before {
+    background: linear-gradient(90deg, var(--account-hero-dark), color-mix(in srgb, var(--account-hero-dark) 89%, transparent) 53%, color-mix(in srgb, var(--account-hero-dark) 45%, transparent));
+  }
+}
+
+.account-workspace {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-md);
+}
+
+.account-page-heading .flow-intro {
+  margin: var(--space-2xs) 0 0;
+}
+
+.account-connections-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr);
+  align-items: start;
+  gap: var(--space-md);
+}
+
+.account-section-title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+@media (width <= 45rem) {
+  .account-connections-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+}

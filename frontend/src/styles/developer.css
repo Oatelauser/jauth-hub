@@ -1,5 +1,5 @@
 .developer-workspace {
-  width: min(100%, var(--content-width));
+  width: min(100%, var(--workspace-width));
   margin-inline: auto;
   --el-color-primary: var(--color-action);
 }

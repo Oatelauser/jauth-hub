@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElButton } from 'element-plus/es/components/button/index.mjs'
 import { ElInput } from 'element-plus/es/components/input/index.mjs'
 import 'element-plus/es/components/input/style/css'
 import { isGenericProviderId, type ProviderId } from '../api/authorization'
 import {
   providerKinds,
+  readProviderIssuer,
   type ManagedProvider,
   type NewProvider,
   type ProviderKind,
@@ -28,6 +29,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ save: [draft: ProviderDraft]; cancel: [] }>()
 const copy = providerMessages['zh-CN']
+const registrationGuides = {
+  github: 'https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app',
+  google: 'https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred',
+}
 const kind = ref<ProviderKind>(props.provider?.kind ?? providerKinds.find(option => !props.occupiedKinds.includes(option)) ?? 'oidc')
 const genericId = ref('')
 const issuer = ref('')
@@ -37,6 +42,11 @@ const secret = ref('')
 const enabled = ref(props.provider?.enabled ?? true)
 const trusted = ref(props.provider?.trustVerifiedEmail ?? false)
 const nameInput = ref<InstanceType<typeof ElInput>>()
+const heading = ref<HTMLElement>()
+const callbackInput = ref<HTMLInputElement>()
+const serviceIssuer = ref<string>()
+const callbackLoading = ref(!props.provider)
+const callbackStatus = ref<'copied' | 'copyFailed'>()
 const localIssue = ref<'invalid' | 'secretRequired'>()
 const feedback = computed(() => localIssue.value ?? props.issue)
 const blocked = computed(() => props.issue !== undefined && props.issue !== 'invalid')
@@ -44,6 +54,18 @@ const claimsVerifiedEmail = computed(() => kind.value !== 'github')
 const noIssuer = computed(() => !props.provider && kind.value === 'oidc' && props.allowedIssuers.length === 0)
 const secretRequired = computed(() =>
   !props.provider?.hasSecret || clientId.value.trim() !== props.provider?.clientId)
+const registrationId = computed(() => {
+  const id = genericId.value.trim()
+  return kind.value !== 'oidc' ? kind.value : isGenericProviderId(id) ? id : undefined
+})
+const callbackUri = computed(() => {
+  if (props.provider) return props.provider.callbackUri
+  if (!registrationId.value || !serviceIssuer.value) return undefined
+  return serviceIssuer.value + '/login/oauth2/code/' + registrationId.value
+})
+const upstreamGuide = computed(() => kind.value === 'oidc' ? undefined : registrationGuides[kind.value])
+
+watch(callbackUri, () => { callbackStatus.value = undefined })
 
 function defaultName(option: ProviderKind): string {
   return option === 'oidc' ? '' : copy.names[option]
@@ -117,16 +139,34 @@ function clearSecret() {
   secret.value = ''
 }
 
+async function copyCallback() {
+  if (!callbackUri.value) return
+  try {
+    await navigator.clipboard.writeText(callbackUri.value)
+    callbackStatus.value = 'copied'
+  } catch {
+    callbackInput.value?.focus()
+    callbackInput.value?.select()
+    callbackStatus.value = 'copyFailed'
+  }
+}
+
 onMounted(() => {
   window.addEventListener('pagehide', clearSecret)
-  void nextTick(() => nameInput.value?.focus())
+  void nextTick(() => props.provider ? nameInput.value?.focus() : heading.value?.focus())
+  if (!props.provider) {
+    void readProviderIssuer().then(value => {
+      serviceIssuer.value = value
+      callbackLoading.value = false
+    })
+  }
 })
 onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
 </script>
 
 <template>
-  <section class="developer-editor" aria-labelledby="provider-config-title">
-    <h2 id="provider-config-title">{{ provider ? copy.edit : copy.add }}</h2>
+  <section class="developer-editor provider-editor" aria-labelledby="provider-config-title">
+    <h2 id="provider-config-title" ref="heading" tabindex="-1">{{ provider ? copy.edit : copy.add }}</h2>
     <p v-if="feedback" id="provider-form-error" class="flow-message" data-tone="error" role="alert" tabindex="-1">
       {{ copy.errors[feedback] }}
       <a v-if="issue === 'login'" class="flow-link" href="/login">{{ messages.auth.returnToLogin }}</a>
@@ -160,6 +200,25 @@ onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
           <p id="provider-issuer-hint" class="developer-hint">{{ noIssuer ? copy.noIssuer : copy.issuerHint }}</p>
         </template>
       </template>
+
+      <section v-if="provider || registrationId" class="provider-callback provider-callback-guide">
+        <label v-if="callbackUri" for="provider-form-callback" class="developer-label">{{ copy.callback }}</label>
+        <div v-else class="developer-label">{{ copy.callback }}</div>
+        <div v-if="callbackUri" class="developer-secret">
+          <input
+            id="provider-form-callback" ref="callbackInput" :value="callbackUri"
+            readonly spellcheck="false" aria-describedby="provider-form-callback-hint"
+          >
+          <ElButton class="flow-button secondary-button" @click="copyCallback">{{ copy.copyCallback }}</ElButton>
+        </div>
+        <p id="provider-form-callback-hint" class="developer-hint">
+          {{ callbackUri ? copy.callbackHint : callbackLoading ? copy.callbackLoading : copy.callbackUnavailable }}
+        </p>
+        <a v-if="upstreamGuide" :href="upstreamGuide" class="flow-link" target="_blank" rel="noopener noreferrer">
+          {{ copy.upstreamGuide }}
+        </a>
+        <p v-if="callbackStatus" class="developer-copy-note" role="status">{{ copy[callbackStatus] }}</p>
+      </section>
 
       <label class="developer-label" for="provider-display-name">{{ copy.displayName }}</label>
       <ElInput id="provider-display-name" ref="nameInput" v-model="displayName" maxlength="120" :disabled="saving" />
