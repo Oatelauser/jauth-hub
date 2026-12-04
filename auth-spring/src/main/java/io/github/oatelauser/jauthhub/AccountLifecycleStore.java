@@ -182,6 +182,7 @@ final class AccountLifecycleStore {
 
     private void purgePersonalRecords(AccountLifecycle.AccountView account) {
         String id = account.id();
+        jdbc.update("delete from jauth_host_account where local_account_id = ?", id);
         jdbc.update("delete from jauth_upstream_identity where local_account_id = ?", id);
         jdbc.update("delete from jauth_mfa_credential where account_id = ?", id);
         jdbc.update("delete from jauth_mfa_attempt where account_id = ?", id);

@@ -18,6 +18,7 @@ class UpstreamAccounts {
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
     private final SignupPolicy signupPolicy;
+    private final HostAccountAuthority hostAccounts;
     private final boolean verifiedEmailRequired;
     private final Predicate<UpstreamIdentity> emailTrust;
 
@@ -25,35 +26,54 @@ class UpstreamAccounts {
             JdbcTemplate jdbc,
             PasswordEncoder encoder,
             SignupPolicy signupPolicy,
+            HostAccountAuthority hostAccounts,
             boolean verifiedEmailRequired,
             Predicate<UpstreamIdentity> emailTrust) {
         this.jdbc = jdbc;
         this.encoder = encoder;
         this.signupPolicy = signupPolicy;
+        this.hostAccounts = hostAccounts;
         this.verifiedEmailRequired = verifiedEmailRequired;
         this.emailTrust = emailTrust;
     }
 
     Optional<AccountDirectory.Account> findLocalAccount(UpstreamIdentity identity) {
         return jdbc
+                .queryForList("""
+                        select local_account_id from jauth_upstream_identity
+                        where provider_id = ? and issuer = ? and subject = ?
+                        """, String.class, identity.providerId(), identity.issuer(), identity.subject())
+                .stream()
+                .findFirst()
+                .map(id -> activeBinding(identity, id));
+    }
+
+    private AccountDirectory.Account activeBinding(UpstreamIdentity identity, String accountId) {
+        if (!hostAccounts.permits(accountId)) {
+            throw new AccountException(Reason.ACCOUNT_DISABLED);
+        }
+        // Recheck the binding with the reconciled version so an unlinked identity cannot use a fresh version.
+        return jdbc
                 .query(
                         """
-                        select a.id, a.username, a.enabled, a.is_admin, a.security_version
+                        select a.username, a.is_admin, a.security_version
                         from jauth_upstream_identity i
                         join jauth_local_account a on a.id = i.local_account_id
                         where i.provider_id = ? and i.issuer = ? and i.subject = ?
+                            and a.id = ? and a.enabled = true
                         """,
-                        (row, index) -> new AccountState(
-                                new AccountDirectory.Account(
-                                        row.getString("id"), row.getString("username"),
-                                        row.getBoolean("is_admin"), row.getLong("security_version")),
-                                row.getBoolean("enabled")),
+                        (row, index) -> new AccountDirectory.Account(
+                                accountId,
+                                row.getString("username"),
+                                row.getBoolean("is_admin"),
+                                row.getLong("security_version")),
                         identity.providerId(),
                         identity.issuer(),
-                        identity.subject())
+                        identity.subject(),
+                        accountId)
                 .stream()
                 .findFirst()
-                .map(AccountState::enabledAccount);
+                .orElseThrow(() -> new AccountException(Reason.ACCOUNT_DISABLED));
     }
 
     boolean canConfirmWithPassword(String localAccountId) {
@@ -168,6 +188,9 @@ class UpstreamAccounts {
     }
 
     private Optional<String> passwordHash(String localAccountId) {
+        if (!hostAccounts.permits(localAccountId)) {
+            return Optional.empty();
+        }
         return jdbc.queryForList("""
                         select password_hash from jauth_local_account
                         where id = ? and enabled = true and password_hash is not null
@@ -175,7 +198,8 @@ class UpstreamAccounts {
     }
 
     private boolean activeAccountLocked(String localAccountId, long accountVersion) {
-        return jdbc.queryForList("""
+        return hostAccounts.permits(localAccountId)
+                && jdbc.queryForList("""
                         select security_version from jauth_local_account
                         where id = ? and enabled = true for update
                         """, Long.class, localAccountId).contains(accountVersion);
@@ -257,15 +281,6 @@ class UpstreamAccounts {
 
         Reason reason() {
             return reason;
-        }
-    }
-
-    private record AccountState(AccountDirectory.Account account, boolean enabled) {
-        AccountDirectory.Account enabledAccount() {
-            if (!enabled) {
-                throw new AccountException(Reason.ACCOUNT_DISABLED);
-            }
-            return account;
         }
     }
 }

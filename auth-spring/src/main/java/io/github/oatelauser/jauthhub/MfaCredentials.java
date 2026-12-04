@@ -27,16 +27,18 @@ class MfaCredentials {
 
     private final JdbcTemplate jdbc;
     private final MfaSecrets secrets;
+    private final HostAccountAuthority hostAccounts;
     private final Clock clock;
 
     @Autowired
-    MfaCredentials(JdbcTemplate jdbc, MfaSecrets secrets) {
-        this(jdbc, secrets, Clock.systemUTC());
+    MfaCredentials(JdbcTemplate jdbc, MfaSecrets secrets, HostAccountAuthority hostAccounts) {
+        this(jdbc, secrets, hostAccounts, Clock.systemUTC());
     }
 
-    MfaCredentials(JdbcTemplate jdbc, MfaSecrets secrets, Clock clock) {
+    MfaCredentials(JdbcTemplate jdbc, MfaSecrets secrets, HostAccountAuthority hostAccounts, Clock clock) {
         this.jdbc = jdbc;
         this.secrets = secrets;
+        this.hostAccounts = hostAccounts;
         this.clock = clock;
     }
 
@@ -144,7 +146,8 @@ class MfaCredentials {
 
     private boolean lockCurrentAccount(String accountId, long securityVersion) {
         // The account lock makes an in-flight enrollment or challenge respect an administrator's reset.
-        return jdbc.queryForList("""
+        return hostAccounts.permits(accountId)
+                && jdbc.queryForList("""
                         select security_version from jauth_local_account
                         where id = ? and enabled = true for update
                         """, Long.class, accountId).contains(securityVersion);

@@ -5,6 +5,7 @@ import static io.github.oatelauser.jauthhub.AccountRecovery.Outcome.INVALID_CHAL
 import static io.github.oatelauser.jauthhub.AccountRecovery.Outcome.INVALID_CURRENT_PASSWORD;
 import static io.github.oatelauser.jauthhub.AccountRecovery.Outcome.INVALID_PASSWORD;
 import static io.github.oatelauser.jauthhub.AccountRecovery.Outcome.STALE_SESSION;
+import static io.github.oatelauser.jauthhub.HostAccountTestSupport.localAuthority;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -86,7 +87,8 @@ class AccountRecoveryIntegrationTest {
             var recovery = node.getBean(AccountRecovery.class);
             var browserSession = browserSession(accountId, false, 0);
             var oldProof = UsernamePasswordAuthenticationToken.authenticated(
-                    new LocalAccountServiceImpl(new JdbcAccountDirectory(jdbc)).loadUserByUsername(ACCOUNT_NAME),
+                    new LocalAccountServiceImpl(new JdbcAccountDirectory(jdbc, localAuthority(jdbc)))
+                            .loadUserByUsername(ACCOUNT_NAME),
                     null,
                     List.of());
             assertThat(recovery.changePassword(browserSession, originalPassword, "short"))
@@ -289,7 +291,12 @@ class AccountRecoveryIntegrationTest {
         context.registerBean(AccountRecovery.class, () -> {
             JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
             return new AccountRecovery(
-                    jdbc, passwords, new AccountAccessRevocation(jdbc), new SecurityAudit(jdbc, 180), policy);
+                    jdbc,
+                    passwords,
+                    new AccountAccessRevocation(jdbc),
+                    new SecurityAudit(jdbc, 180),
+                    localAuthority(jdbc),
+                    policy);
         });
         context.refresh();
         return context;
@@ -367,7 +374,8 @@ class AccountRecoveryIntegrationTest {
 
     private static void assertRejectedPasswordProof(JdbcTemplate jdbc, UsernamePasswordAuthenticationToken oldProof) {
         var flow = new MfaBrowserFlow(
-                new BrowserAccountSessions(new JdbcAccountDirectory(jdbc), mock(BrowserSessionPolicy.class)),
+                new BrowserAccountSessions(
+                        new JdbcAccountDirectory(jdbc, localAuthority(jdbc)), mock(BrowserSessionPolicy.class)),
                 mock(MfaCredentials.class));
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();

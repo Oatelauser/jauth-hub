@@ -1,5 +1,6 @@
 package io.github.oatelauser.jauthhub;
 
+import static io.github.oatelauser.jauthhub.HostAccountTestSupport.localAuthority;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -120,7 +121,7 @@ class UpstreamAccountsIntegrationTest {
                             .map(AccountDirectory.Account::id))
                     .isEmpty();
             assertThat(service.canConfirmWithPassword(accountId)).isFalse();
-            assertThatThrownBy(() -> new LocalAccountServiceImpl(new JdbcAccountDirectory(jdbc))
+            assertThatThrownBy(() -> new LocalAccountServiceImpl(new JdbcAccountDirectory(jdbc, localAuthority(jdbc)))
                             .loadUserByUsername("upstream-only"))
                     .isInstanceOf(UsernameNotFoundException.class);
             assertThat(jdbc.queryForObject(
@@ -265,6 +266,7 @@ class UpstreamAccountsIntegrationTest {
                         jdbc,
                         encoder,
                         policy,
+                        localAuthority(jdbc),
                         mail,
                         identity -> trust
                                 && UpstreamProviderConfiguration.GOOGLE.equals(identity.providerId())

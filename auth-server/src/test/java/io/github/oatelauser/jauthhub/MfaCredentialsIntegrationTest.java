@@ -252,7 +252,10 @@ class MfaCredentialsIntegrationTest {
         context.registerBean(
                 MfaCredentials.class,
                 () -> new MfaCredentials(
-                        context.getBean(JdbcTemplate.class), context.getBean(MfaSecrets.class), clock));
+                        context.getBean(JdbcTemplate.class),
+                        context.getBean(MfaSecrets.class),
+                        HostAccountTestSupport.localAuthority(context.getBean(JdbcTemplate.class)),
+                        clock));
         context.refresh();
         return context;
     }

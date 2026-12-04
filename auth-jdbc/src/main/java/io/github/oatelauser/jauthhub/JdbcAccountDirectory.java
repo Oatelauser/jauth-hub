@@ -8,13 +8,18 @@ import org.springframework.stereotype.Component;
 final class JdbcAccountDirectory implements AccountDirectory {
 
     private final JdbcTemplate jdbc;
+    private final HostAccountAuthority hostAccounts;
 
-    JdbcAccountDirectory(JdbcTemplate jdbc) {
+    JdbcAccountDirectory(JdbcTemplate jdbc, HostAccountAuthority hostAccounts) {
         this.jdbc = jdbc;
+        this.hostAccounts = hostAccounts;
     }
 
     @Override
     public Optional<Account> activeAccount(String id) {
+        if (!hostAccounts.permits(id)) {
+            return Optional.empty();
+        }
         return jdbc
                 .query(
                         """
@@ -34,17 +39,31 @@ final class JdbcAccountDirectory implements AccountDirectory {
     @Override
     public Optional<PasswordCredential> passwordCredential(String username) {
         return jdbc
+                .queryForList(
+                        "select id from jauth_local_account where username = ? and password_hash is not null",
+                        String.class,
+                        username)
+                .stream()
+                .findFirst()
+                .filter(hostAccounts::permits)
+                .flatMap(id -> readPasswordCredential(id, username));
+    }
+
+    private Optional<PasswordCredential> readPasswordCredential(String id, String username) {
+        // Host reconciliation may advance the security version before the password proof starts.
+        return jdbc
                 .query(
                         """
-                select id, password_hash, enabled, security_version
+                select password_hash, enabled, security_version
                 from jauth_local_account
-                where username = ? and password_hash is not null
+                where id = ? and username = ? and password_hash is not null
                 """,
                         (row, index) -> new PasswordCredential(
-                                row.getString("id"),
+                                id,
                                 row.getString("password_hash"),
                                 row.getBoolean("enabled"),
                                 row.getLong("security_version")),
+                        id,
                         username)
                 .stream()
                 .findFirst();

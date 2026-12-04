@@ -15,8 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProtocolStorageConfiguration {
 
     @Bean
-    TokenFamilies tokenFamilies(JdbcTemplate jdbc, TokenLifetimePolicy policy) {
-        return new TokenFamilies(jdbc, policy);
+    TokenFamilies tokenFamilies(JdbcTemplate jdbc, TokenLifetimePolicy policy, HostAccountAuthority hostAccounts) {
+        return new TokenFamilies(jdbc, policy, hostAccounts);
     }
 
     @Bean

@@ -47,3 +47,23 @@ java -jar example-embedded/target/example-embedded-0.1.0.jar
 浏览器 Cookie 不按端口隔离。本示例使用不同的本机主机名，应用接入仍以精确登记的 `http://localhost:8081/login/oauth2/code/jauth` 为准。更换认证端口时同时设置 `EMBEDDED_AUTH_PORT` 和 `EMBEDDED_AUTH_ISSUER`。更换宿主端口时同步设置 `EMBEDDED_HOST_CALLBACK`。
 
 宿主负责该 JVM 的日志配置。保留 `org.apache.coyote.http11.Http11Processor` 的 `WARN` 级别，避免 Tomcat 的解析诊断记录 OAuth 回调参数。宿主持有原始的两份客户端密钥，嵌入实例只接收 BCrypt 摘要。
+
+### 宿主账号状态
+
+用 `EmbeddedAuthServer.start(settings, accountStateSource)` 传入 `HostAccountStateSource`。宿主验证绑定授权后，从受信任代码调用 `server.bindAccount(jauthSubject, hostAccountId)`。两边均使用不可重用的稳定标识，JAuth 的 subject 仍可从已验证的 OIDC 登录结果取得。首次绑定会结束旧凭据的有效性，重复提交同一对标识不会重复撤销。
+
+假设宿主的用户表名是 `host_users`，以下适配器从宿主自己的数据源查询状态。将返回的实例注册为宿主的可关闭 Bean。
+
+```java
+var accountQueries = new JdbcTemplate(hostDataSource);
+accountQueries.setQueryTimeout(2);
+HostAccountStateSource accountStateSource = id -> accountQueries.query(
+        "select enabled, security_revision from host_users where id = ?",
+        (row, index) -> new HostAccountStateSource.State(row.getBoolean(1), row.getLong(2)),
+        id).stream().findFirst();
+var server = EmbeddedAuthServer.start(settings, accountStateSource);
+```
+
+适配器读取宿主主库已提交的启停状态和安全版本，配置连接及查询超时。每次停用、启用或主动撤销时，在宿主事务中同步递增版本。先提交宿主事务，再调用 JAuth，避免两个数据库互相等待。即使 JAuth 在停用期间没有收到请求，恢复启用后的旧会话、授权码和令牌仍然失效。已进入执行的业务请求可能继续完成。
+
+查不到绑定用户、宿主查询不可用或版本回退时，绑定账号无法认证或使用令牌。未绑定账号继续使用内置目录，可以保留独立的应急管理员。管理控制台仍展示 JAuth 自己的启停状态。密码、MFA、身份绑定和授权同意继续由 JAuth 管理。整库恢复时，在恢复流量前核对并补回恢复点之后的绑定，宿主的安全版本也需保持单调递增。

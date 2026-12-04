@@ -38,6 +38,17 @@ public final class EmbeddedAuthServer implements AutoCloseable {
      * @return the running listener, which should be closed when the host stops
      */
     public static EmbeddedAuthServer start(Map<String, Object> settings) {
+        return start(settings, null);
+    }
+
+    /**
+     * Starts JAuth with an optional host state source for explicitly bound accounts.
+     *
+     * @param settings isolated JAuth configuration
+     * @param accountState committed account state supplied by the host, or null for a local-only deployment
+     * @return the running listener
+     */
+    public static EmbeddedAuthServer start(Map<String, Object> settings, HostAccountStateSource accountState) {
         requireSetting(settings, "jauth.issuer");
         requireSetting(settings, "server.port");
         requireSetting(settings, "jauth.data-dir");
@@ -55,6 +66,9 @@ public final class EmbeddedAuthServer implements AutoCloseable {
             requireRootPath(environment, "spring.mvc.servlet.path");
             new SessionStoreConfiguration().postProcessEnvironment(environment, application);
             RestoreMaintenanceGate.requireNormalMode(environment);
+            if (accountState != null) {
+                context.getBeanFactory().registerSingleton("hostAccountStateSource", accountState);
+            }
         });
 
         var started = application.run();
@@ -75,6 +89,17 @@ public final class EmbeddedAuthServer implements AutoCloseable {
      */
     public int port() {
         return port;
+    }
+
+    /**
+     * Binds an existing JAuth account to a host account. Call only from trusted host code
+     * after committing the host account. A new binding revokes the account's existing access.
+     *
+     * @param subject the stable JAuth subject
+     * @param hostAccountId the immutable identifier in the host's own account directory
+     */
+    public void bindAccount(String subject, String hostAccountId) {
+        context.getBean(HostAccountAuthority.class).bind(subject, hostAccountId);
     }
 
     @Override

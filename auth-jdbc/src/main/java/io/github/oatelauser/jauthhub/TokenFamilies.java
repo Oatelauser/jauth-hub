@@ -18,10 +18,12 @@ final class TokenFamilies {
 
     private final JdbcTemplate jdbc;
     private final Duration absoluteLifetime;
+    private final HostAccountAuthority hostAccounts;
 
-    TokenFamilies(JdbcTemplate jdbc, TokenLifetimePolicy policy) {
+    TokenFamilies(JdbcTemplate jdbc, TokenLifetimePolicy policy, HostAccountAuthority hostAccounts) {
         this.jdbc = jdbc;
         this.absoluteLifetime = policy.refreshAbsolute();
+        this.hostAccounts = hostAccounts;
     }
 
     /** Grant writers and user-wide revocation acquire the account lock before modifying grants. */
@@ -54,6 +56,9 @@ final class TokenFamilies {
     }
 
     boolean isEffective(OAuth2Authorization authorization, Instant now) {
+        if (!hostAccounts.permits(authorization.getPrincipalName())) {
+            return false;
+        }
         return jdbc.queryForList("""
                         select u.security_version from oauth2_authorization a
                         join jauth_local_account u on u.id = a.principal_name

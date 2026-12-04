@@ -20,11 +20,17 @@ final class AuthorizationAccountGuard {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final GrantCatalogPolicy catalog;
+    private final HostAccountAuthority hostAccounts;
 
-    AuthorizationAccountGuard(JdbcTemplate jdbc, PlatformTransactionManager transactions, GrantCatalogPolicy catalog) {
+    AuthorizationAccountGuard(
+            JdbcTemplate jdbc,
+            PlatformTransactionManager transactions,
+            GrantCatalogPolicy catalog,
+            HostAccountAuthority hostAccounts) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactions);
         this.catalog = catalog;
+        this.hostAccounts = hostAccounts;
     }
 
     /** Revocation and grant writes take the account row before any grant row. */
@@ -32,11 +38,15 @@ final class AuthorizationAccountGuard {
         if (!(authentication instanceof UsernamePasswordAuthenticationToken local) || !local.isAuthenticated()) {
             return false;
         }
+        String subject = local.getName();
+        if (!hostAccounts.permits(subject)) {
+            return false;
+        }
         return jdbc
                 .queryForList(
                         "select security_version from jauth_local_account where id = ? and enabled = true for update",
                         Long.class,
-                        local.getName())
+                        subject)
                 .stream()
                 .anyMatch(version -> AccountSecurityVersion.matches(local.getDetails(), version));
     }

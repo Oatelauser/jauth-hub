@@ -1,5 +1,6 @@
 package io.github.oatelauser.jauthhub;
 
+import static io.github.oatelauser.jauthhub.HostAccountTestSupport.localAuthority;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -65,6 +66,7 @@ class RestorePreparationIntegrationTest {
         var liveData = new JdbcTemplate(original);
         seedSnapshot(liveData);
         Files.copy(Path.of(live + ".mv.db"), Path.of(restored + ".mv.db"));
+        flyway(original, H2).load().migrate();
         replayFromAuthoritativeRecords(liveData);
         assertReappliedSecurityChanges(liveData);
 
@@ -296,7 +298,7 @@ class RestorePreparationIntegrationTest {
     }
 
     private void assertRestoredRecordsStillRequireReview(JdbcTemplate jdbc) {
-        var accounts = new LocalAccountServiceImpl(new JdbcAccountDirectory(jdbc));
+        var accounts = new LocalAccountServiceImpl(new JdbcAccountDirectory(jdbc, localAuthority(jdbc)));
         assertThat(accounts.loadUserByUsername(DELETE_NAME).isEnabled()).isTrue();
         assertThat(accounts.loadUserByUsername(DISABLE_NAME).isEnabled()).isTrue();
         assertThat(passwords.matches(
@@ -307,7 +309,7 @@ class RestorePreparationIntegrationTest {
     }
 
     private void assertReappliedSecurityChanges(JdbcTemplate jdbc) {
-        var accounts = new LocalAccountServiceImpl(new JdbcAccountDirectory(jdbc));
+        var accounts = new LocalAccountServiceImpl(new JdbcAccountDirectory(jdbc, localAuthority(jdbc)));
         assertThatThrownBy(() -> accounts.loadUserByUsername(DELETE_NAME))
                 .isInstanceOf(UsernameNotFoundException.class);
         assertThat(accounts.loadUserByUsername(DISABLE_NAME).isEnabled()).isFalse();

@@ -31,6 +31,7 @@ class AccountRecovery {
     private final PasswordEncoder passwords;
     private final AccountAccessRevocation revocation;
     private final SecurityAudit audit;
+    private final HostAccountAuthority hostAccounts;
     private final boolean emailRequired;
 
     AccountRecovery(
@@ -38,11 +39,13 @@ class AccountRecovery {
             PasswordEncoder passwords,
             AccountAccessRevocation revocation,
             SecurityAudit audit,
+            HostAccountAuthority hostAccounts,
             @Value("${JAUTH_ACCOUNT_MAIL_POLICY:verified-email}") String mailPolicy) {
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.revocation = revocation;
         this.audit = audit;
+        this.hostAccounts = hostAccounts;
         this.emailRequired = AccountFields.requiresVerifiedEmail(mailPolicy);
     }
 
@@ -211,6 +214,9 @@ class AccountRecovery {
     }
 
     private LockedAccount lockAccount(String accountId) {
+        if (!hostAccounts.permits(accountId)) {
+            return null;
+        }
         return jdbc
                 .query(
                         LOCK_ACCOUNT,
