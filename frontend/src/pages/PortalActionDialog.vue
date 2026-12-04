@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ElButton } from 'element-plus/es/components/button/index.mjs'
 import type { PortalIssue } from '../api/portal'
 import { developerMessages } from '../locales/developer'
@@ -19,6 +19,10 @@ const copy = developerMessages['zh-CN']
 const dialog = ref<HTMLDialogElement>()
 const secretInput = ref<HTMLInputElement>()
 const copyStatus = ref<'copied' | 'copyFailed'>()
+const confirmDescription = computed(() => {
+  if (props.state?.type !== 'confirm') return undefined
+  return props.state.name ? 'portal-dialog-app portal-dialog-detail' : 'portal-dialog-detail'
+})
 let returnFocus: HTMLElement | undefined
 let returnSummary: HTMLElement | null | undefined
 
@@ -59,11 +63,12 @@ async function copySecret() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="developer-dialog" aria-labelledby="portal-dialog-title" @cancel.prevent="dismiss">
+  <dialog ref="dialog" class="developer-dialog" aria-labelledby="portal-dialog-title"
+    :aria-describedby="confirmDescription" @cancel.prevent="dismiss">
     <template v-if="state?.type === 'confirm'">
       <h2 id="portal-dialog-title">{{ state.title }}</h2>
-      <p v-if="state.name" class="developer-dialog-app">{{ state.name }}</p>
-      <p>{{ state.detail }}</p>
+      <p v-if="state.name" id="portal-dialog-app" class="developer-dialog-app">{{ state.name }}</p>
+      <p id="portal-dialog-detail">{{ state.detail }}</p>
       <div v-if="issue" class="flow-message" data-tone="error" role="alert">
         {{ issueText ?? copy.errors[issue] }}
         <a v-if="issue === 'login'" class="flow-link" href="/login">{{ messages.auth.returnToLogin }}</a>

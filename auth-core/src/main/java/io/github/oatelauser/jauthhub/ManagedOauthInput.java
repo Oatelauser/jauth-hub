@@ -53,9 +53,10 @@ final class ManagedOauthInput {
     }
 
     static String originOf(URI uri) {
-        int defaultPort = "https".equals(uri.getScheme()) ? HTTPS_PORT : HTTP_PORT;
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        int defaultPort = "https".equals(scheme) ? HTTPS_PORT : HTTP_PORT;
         int port = uri.getPort();
-        String origin = uri.getScheme() + "://" + uri.getHost().toLowerCase(Locale.ROOT);
+        String origin = scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT);
         return port < 0 || port == defaultPort ? origin : origin + ":" + port;
     }
 

@@ -74,7 +74,7 @@ export const recoveryMessages = {
       inactive: '未设置',
       emailPolicy: '此部署通过已验证邮箱找回密码。',
       noAction: '此账号当前没有需要恢复的凭据。',
-      resetDone: '二次验证已清除。该账号需要重新登录，管理员仍须重新设置二次验证。',
+      resetDone: '二次验证已清除。该账号需要重新登录。若部署要求管理员启用二次验证，管理员需重新设置。',
       token: {
         title: '一次性密码重置码',
         note: '此重置码只显示一次，15 分钟内有效。请通过可信渠道交给已核验的本人，让对方在找回密码页手动输入。',
@@ -177,7 +177,7 @@ export const recoveryMessages = {
       inactive: 'Not set up',
       emailPolicy: 'This deployment uses verified email for password recovery.',
       noAction: 'This account has no credentials to recover.',
-      resetDone: 'Two-step verification cleared. The account must sign in again. Administrators must set up two-step verification again.',
+      resetDone: 'Two-step verification cleared. The account must sign in again. Administrators must set it up again if required by this deployment.',
       token: {
         title: 'One-time password reset code',
         note: 'This code is shown once and expires in 15 minutes. Share it with the verified account holder through a trusted channel for manual entry.',

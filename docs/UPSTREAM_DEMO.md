@@ -32,28 +32,28 @@ $env:JAUTH_DATA_DIR = './data/upstream-demo'
 $env:JAUTH_DB_URL = 'jdbc:h2:file:./data/upstream-demo/jauth'
 $env:JAUTH_ACCOUNT_MAIL_POLICY = 'no-mail'
 $env:JAUTH_EXTERNAL_SIGNUP_ENABLED = 'true'
-java -jar auth-server/target/auth-server-0.1.0-SNAPSHOT.jar
+java -jar auth-server/target/auth-server-0.1.0.jar
 ```
 
 ```sh
 export JAUTH_ISSUER=http://127.0.0.1:5173 JAUTH_DATA_DIR=./data/upstream-demo
 export JAUTH_DB_URL=jdbc:h2:file:./data/upstream-demo/jauth
 export JAUTH_ACCOUNT_MAIL_POLICY=no-mail JAUTH_EXTERNAL_SIGNUP_ENABLED=true
-java -jar auth-server/target/auth-server-0.1.0-SNAPSHOT.jar
+java -jar auth-server/target/auth-server-0.1.0.jar
 ```
 
-也可以用管理员账号登录，从「接入管理 → 登录提供方」新增并启用提供方。使用这一方式时，省略相同提供方的环境变量配置，登录页重新打开就会显示新入口。环境变量配置的提供方在管理页显示为只读。本地演示可在启动前设置 `JAUTH_ADMIN_MFA_REQUIRED=false`，允许还未绑定验证器的管理员直接登录。[管理和绑定说明](UPSTREAM_SIGN_IN.md)
+也可以用管理员账号登录，从「管理控制台 → 登录提供方」新增并启用提供方。使用这一方式时，省略相同提供方的环境变量配置，登录页重新打开就会显示新入口。环境变量配置的提供方在管理页显示为只读。本地演示可在启动前设置 `JAUTH_ADMIN_MFA_REQUIRED=false`，允许还未绑定验证器的管理员完成密码认证后登录。[管理和绑定说明](UPSTREAM_SIGN_IN.md)
 
 ## 验证
 
 1. 打开 `http://127.0.0.1:5173/login`，确认已启用的提供方有对应入口。
-2. 选择提供方，在其页面登录并完成授权。回到 JAuth Hub 后，确认创建本地账号。第二次使用同一个提供方身份可直接进入该账号。
-3. 对另一提供方使用全新的浏览器会话，重复相同步骤。也可以先登录已有本地账号，再从「登录方式」绑定另一身份。
+2. 选择 GitHub，在 GitHub 登录并完成授权。回到 JAuth Hub 后，确认创建本地账号，再检查「登录方式」中的绑定状态。
+3. 按需在新的浏览器会话里验证再次使用 GitHub 登录，或为 Google 重复开户流程。也可以先登录已有本地账号，再从「登录方式」绑定另一身份。
 
 本地可以先检查入口和精确回调。传入已启用的提供方即可。此脚本在浏览器跳转前停止，真实回调仍由上述操作验证。
 
 ```sh
-node scripts/check-upstream-demo.mjs http://127.0.0.1:5173 github google
+node scripts/check-upstream-demo.mjs http://127.0.0.1:5173 github
 ```
 
 ## 暂无测试客户端

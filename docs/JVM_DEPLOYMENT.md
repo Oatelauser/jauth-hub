@@ -10,7 +10,7 @@
 ./mvnw -B -ntp verify
 (cd frontend && npm ci && npm run typecheck && npm run build)
 docker pull --platform linux/amd64 docker.io/library/eclipse-temurin:25-jre-noble
-version=0.1.0-SNAPSHOT
+version=0.1.0
 bash scripts/package-jvm.sh "$version" "auth-server/target/auth-server-$version.jar" frontend/dist target/jvm-release
 bash scripts/smoke-jvm-package.sh "$version" target/jvm-release
 ```
@@ -19,10 +19,12 @@ bash scripts/smoke-jvm-package.sh "$version" target/jvm-release
 
 ## 安装镜像与前端
 
-将整个产物目录带到部署主机，并预先准备 [Nginx 路由示例](../deploy/nginx/jauth-locations.conf)。在产物目录验证摘要，加载镜像并提取前端文件。
+从 [GitHub Release](https://github.com/Oatelauser/jauth-hub/releases/tag/v0.1.0) 获取产物和 `BUILD-INFO.txt`。该文件记录源码提交、构建平台和镜像版本摘要。有注册表访问权限的部署环境也可按其中的 `Registry image` 使用 `docker pull`，然后将下文 `docker run` 的镜像参数替换成该摘要引用。
+
+离线部署时，将整个产物目录带到部署主机，并预先准备 [Nginx 路由示例](../deploy/nginx/jauth-locations.conf)。在产物目录验证摘要，加载镜像并提取前端文件。
 
 ```bash
-version=0.1.0-SNAPSHOT
+version=0.1.0
 sha256sum -c SHA256SUMS
 docker image load -i "jauth-hub-$version-linux-amd64-image.tar.gz"
 sudo install -d -m 0755 /srv/jauth/frontend
@@ -92,5 +94,7 @@ java -jar "jauth-hub-$version.jar"
 负载均衡器使用 `/actuator/health/readiness` 判断实例是否接流量。持续失败时检查数据库、签名密钥和已配置的 Redis。用 `/actuator/health/liveness` 监测进程是否存活，避免数据库暂时故障触发所有实例同时重启。
 
 部署方可设置 `JAUTH_JMX_METRICS=true`，用同机、具备权限的 JVM 管理客户端查看 `org.springframework.boot` 下的 `Metrics` 和 `Health`。可先观察 `jvm.memory.used`、`hikaricp.connections.pending` 和 `http.server.requests`。生产告警按实测基线设置，并关注就绪实例数、数据库连接等待和 HTTP 5xx 持续上升。
+
+首版的过期令牌与放弃的授权请求会被拒绝，部分历史记录仍保留在数据库中。部署时按授权量监控数据库占用和备份时间。保留已消费刷新令牌的历史是检测重放的一部分，清理数据前需核对保留范围。已授权应用页会逐项读取应用信息，授权应用较多时纳入响应耗时监控。
 
 离线部署可使用本地账号和批准的内网 OIDC。开启 GitHub 或 Google 登录时，用户浏览器需能访问提供方的授权页，JVM 也需出站连接相应的 HTTPS 令牌与身份端点。GitHub 使用 `github.com` 和 `api.github.com`；Google 使用 `accounts.google.com`、`oauth2.googleapis.com` 和 `www.googleapis.com`。从生产网络实测连通与证书验证后再开放入口。[第三方登录演示](UPSTREAM_DEMO.md)

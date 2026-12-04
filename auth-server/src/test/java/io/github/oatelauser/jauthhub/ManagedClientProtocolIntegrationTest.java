@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 class ManagedClientProtocolIntegrationTest {
 
     private static final String APPS = "/api/developer/apps";
+    private static final String AUTHORIZED_APPS = "/api/account/authorizations";
     private static final String USER = "registered-developer";
     private static final String EMAIL = "developer@example.test";
     private static final String CALLBACK = "http://localhost:39167/callback";
@@ -142,6 +144,36 @@ class ManagedClientProtocolIntegrationTest {
     }
 
     @Test
+    void publicClientUsesCanonicalBrowserOriginAndKeepsItsExactRedirect() throws Exception {
+        String callback = "HTTPS://CLIENT.EXAMPLE.TEST:443/callback";
+        String origin = "https://client.example.test";
+        var creation = create("public", INFO, List.of(OPENID), callback);
+        assertThat(application(creation)).containsEntry("redirectUris", List.of(callback));
+        assertThat(preflight(origin).headers().firstValue("Access-Control-Allow-Origin"))
+                .hasValue(origin);
+        assertThat(preflight(origin + ":80").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void allRegisteredScopesFitInTheStoredConsent() throws Exception {
+        var catalog = app.getBean(ResourceScopeCatalog.class);
+        var resource = catalog.createResource(administrator, NOTES, "Notes");
+        var scopes = IntStream.range(0, 10)
+                .mapToObj(index -> "note-" + index + "-" + "s".repeat(92))
+                .toList();
+        for (String scope : scopes) {
+            catalog.createScope(administrator, scope, NOTES, "Read notes", "Read an assigned note collection");
+        }
+        var creation = create("confidential", NOTES, scopes);
+        String client = (String) application(creation).get("clientId");
+        String secret = (String) creation.get("clientSecret");
+        var tokens = exchange(client, secret, code(client, scopes));
+        var verified = introspect(resource, (String) tokens.get(ACCESS));
+        assertThat(verified).containsEntry("active", true);
+        assertThat(((String) verified.get("scope")).split(" ")).containsExactlyInAnyOrderElementsOf(scopes);
+    }
+
+    @Test
     void deactivatedScopeRevokesBeforeAndAfterReopeningAndResourceHasItsOwnAudience() throws Exception {
         var catalog = app.getBean(ResourceScopeCatalog.class);
         var resource = catalog.createResource(administrator, NOTES, "Notes");
@@ -168,12 +200,13 @@ class ManagedClientProtocolIntegrationTest {
 
     @Test
     void routineOverlapWorksAndEmergencyReplacementStopsPriorCredentialsAndGrants() throws Exception {
-        var creation = create("confidential", INFO, List.of(OPENID));
+        var scopes = List.of(OPENID, PROFILE_SCOPE);
+        var creation = create("confidential", INFO, scopes);
         var client = application(creation);
         String id = (String) client.get("id");
         String clientId = (String) client.get("clientId");
         String original = (String) creation.get("clientSecret");
-        var start = exchange(clientId, original, code(clientId, List.of(OPENID)));
+        var start = exchange(clientId, original, code(clientId, scopes));
         var rotation = data(json(action(id, "rotate"), 200));
         String successor = (String) rotation.get("clientSecret");
         assertThat(rotation).containsKey("previousValidUntil");
@@ -184,6 +217,16 @@ class ManagedClientProtocolIntegrationTest {
         var emergency = data(json(action(id, "replace-secret"), 200));
         String replacement = (String) emergency.get("clientSecret");
         assertThat(application(emergency)).containsEntry("enabled", false);
+        int consentRows = app.getBean(JdbcTemplate.class).update("""
+                        update oauth2_authorization_consent set authorities = concat(authorities, ',ROLE_USER')
+                        where registered_client_id = ?
+                        """, id);
+        assertThat(consentRows).isEqualTo(1);
+        var consentList = get(AUTHORIZED_APPS);
+        assertThat(consentList.statusCode()).isEqualTo(200);
+        assertThat(consentList.body())
+                .contains(id, "\"scopes\":[\"openid\",\"profile\"]")
+                .doesNotContain("ROLE_USER");
         assertThat(userInfo((String) renewed.get(ACCESS)).statusCode()).isEqualTo(401);
         assertThat(refresh(clientId, successor, (String) renewed.get(REFRESH)).statusCode())
                 .isEqualTo(401);
@@ -212,6 +255,11 @@ class ManagedClientProtocolIntegrationTest {
     }
 
     private Map<String, Object> create(String profile, String resource, List<String> scopes) throws Exception {
+        return create(profile, resource, scopes, CALLBACK);
+    }
+
+    private Map<String, Object> create(String profile, String resource, List<String> scopes, String callback)
+            throws Exception {
         var input = Map.of(
                 "name",
                 "Client fixture",
@@ -220,7 +268,7 @@ class ManagedClientProtocolIntegrationTest {
                 "resourceId",
                 resource,
                 "redirectUris",
-                List.of(CALLBACK),
+                List.of(callback),
                 "scopes",
                 scopes);
         var request = request(APPS)

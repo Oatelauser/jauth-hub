@@ -1,5 +1,11 @@
 # 首版验证记录
 
+## 0.1.0 冻结验证
+
+- 使用 Java 25.0.3 在 Windows 本地执行 `mvnw.cmd -B -ntp -pl auth-server -am -Dtest=ManagedClientProtocolIntegrationTest,LocalWebAuthorizationTest -Dsurefire.failIfNoSpecifiedTests=false spotless:apply test`。17 项全过，覆盖 V19 迁移后大写 HTTPS、默认端口、较长的合法权限组合、停用应用后的同意记录展示，以及授权和会话撤销。独立 H2 数据样本验证从 V18 到 V19 的已有来源回填与同意记录保留。
+- 第三版前端在 Chromium 实测键盘操作和无障碍树。登录报错把焦点移到提示，下一次 Tab 到达账号输入。确认框关联影响说明，默认聚焦取消，关闭后返回触发位置。320 像素宽度用键盘打开菜单并切换至管理控制台。
+- 首发产物中的 `BUILD-INFO.txt` 记录对应源码提交、GitHub Actions 运行、构建工具与基础镜像、测试结果和容器摘要。JAR、前端与镜像归档使用 `SHA256SUMS` 校验。[首发部署与离线验证](JVM_DEPLOYMENT.md)
+
 ## 构建与部署
 
 - V18 候选构建在 Java 25.0.3 上运行 `mvnw.cmd spotless:apply verify`，覆盖 H2、独立 PostgreSQL 18.7，以及启用 TLS 的 Redis 8.6.8。认证后端 111 项、示例工作台 12 项测试通过，0 跳过。Spotless、P3C、SpotBugs / FindSecBugs 和 OWASP NVD 扫描通过。Sonatype OSS Index 需要单独凭据，本轮扫描覆盖 NVD。前端通过 `npm run typecheck` 和 `npm run build`。

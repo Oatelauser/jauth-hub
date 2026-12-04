@@ -6,7 +6,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,10 +15,10 @@ import org.springframework.util.StringUtils;
 class AccountGrants {
 
     private static final int CLIENT_ID_MAX_LENGTH = 100;
+    private static final String SCOPE_AUTHORITY_PREFIX = "SCOPE_";
     private static final Duration ACTIVITY_INTERVAL = Duration.ofMinutes(1);
     private final JdbcTemplate jdbc;
     private final RegisteredClientRepository clients;
-    private final OAuth2AuthorizationConsentService consents;
     private final AuthorizationAccountGuard guard;
     private final AccountAccessRevocation revocation;
     private final SecurityAudit audit;
@@ -27,13 +26,11 @@ class AccountGrants {
     AccountGrants(
             JdbcTemplate jdbc,
             RegisteredClientRepository clients,
-            OAuth2AuthorizationConsentService consents,
             AuthorizationAccountGuard guard,
             AccountAccessRevocation revocation,
             SecurityAudit audit) {
         this.jdbc = jdbc;
         this.clients = clients;
-        this.consents = consents;
         this.guard = guard;
         this.revocation = revocation;
         this.audit = audit;
@@ -43,15 +40,16 @@ class AccountGrants {
         return jdbc
                 .query(
                         """
-                        select registered_client_id, jauth_last_used_at from oauth2_authorization_consent
+                        select registered_client_id, authorities, jauth_last_used_at from oauth2_authorization_consent
                         where principal_name = ? order by jauth_last_used_at desc nulls last, registered_client_id
                         """,
                         (row, index) -> new Usage(
                                 row.getString("registered_client_id"),
+                                row.getString("authorities"),
                                 row.getObject("jauth_last_used_at", OffsetDateTime.class)),
                         accountId)
                 .stream()
-                .map(usage -> application(accountId, usage))
+                .map(this::application)
                 .toList();
     }
 
@@ -97,12 +95,14 @@ class AccountGrants {
                 """, now, clientId, accountId, now.minus(ACTIVITY_INTERVAL));
     }
 
-    private Application application(String accountId, Usage usage) {
+    private Application application(Usage usage) {
         var client = clients.findById(usage.id());
-        var consent = consents.findById(usage.id(), accountId);
-        var scopes = consent == null
-                ? List.<String>of()
-                : consent.getScopes().stream().sorted().toList();
+        // Retained consent stays visible and revocable even if the client is no longer active.
+        var scopes = StringUtils.commaDelimitedListToSet(usage.authorities()).stream()
+                .filter(authority -> authority.startsWith(SCOPE_AUTHORITY_PREFIX))
+                .map(authority -> authority.substring(SCOPE_AUTHORITY_PREFIX.length()))
+                .sorted()
+                .toList();
         return new Application(
                 usage.id(),
                 client == null ? usage.id() : client.getClientId(),
@@ -113,5 +113,5 @@ class AccountGrants {
 
     record Application(String id, String clientId, String name, List<String> scopes, OffsetDateTime lastUsedAt) {}
 
-    private record Usage(String id, OffsetDateTime lastUsedAt) {}
+    private record Usage(String id, String authorities, OffsetDateTime lastUsedAt) {}
 }

@@ -24,6 +24,9 @@ const upstream = query.get('upstream')
 const upstreamMessage = upstream === 'expired' ? copy.upstreamExpired
   : upstream === 'disabled' ? copy.upstreamDisabled
     : upstream ? copy.upstreamFailed : undefined
+const loginError = (expired && copy.expired) || (rateLimited && copy.rateLimited)
+  || (invalidCredentials && copy.invalid) || upstreamMessage
+const loginErrorAlert = ref<HTMLParagraphElement>()
 const fields = ref<CsrfFields>()
 const serviceIssue = ref(copy.failed)
 const loading = ref(false)
@@ -70,6 +73,7 @@ function submitForm(event: SubmitEvent) {
 }
 
 onMounted(() => {
+  loginErrorAlert.value?.focus()
   void loadForm()
   if (!expired) {
     void loadProviders()
@@ -85,10 +89,9 @@ onMounted(() => {
     <div class="login-content">
       <h1 id="login-title" class="flow-title">{{ copy.title }}</h1>
 
-      <p v-if="expired" class="flow-message" data-tone="error" role="alert">{{ copy.expired }}</p>
-      <p v-else-if="rateLimited" class="flow-message" data-tone="error" role="alert">{{ copy.rateLimited }}</p>
-      <p v-else-if="invalidCredentials" class="flow-message" data-tone="error" role="alert">{{ copy.invalid }}</p>
-      <p v-else-if="upstreamMessage" class="flow-message" data-tone="error" role="alert">{{ upstreamMessage }}</p>
+      <p v-if="loginError" ref="loginErrorAlert" class="flow-message" data-tone="error" role="alert" tabindex="-1">
+        {{ loginError }}
+      </p>
       <p v-else-if="fields?.authenticated" class="flow-message" role="status">{{ copy.signedIn }}</p>
       <p v-else-if="fields && passwordChanged" class="flow-message" role="status">{{ recovery.reset.changed }}</p>
       <p v-else-if="fields && identityUnlinked" class="flow-message" role="status">{{ recovery.connections.done }}</p>

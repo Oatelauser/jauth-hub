@@ -3,6 +3,7 @@ name: Verify JVM package
 on:
   push:
     branches: ['**']
+    tags: ['v[0-9]*']
   pull_request:
   workflow_dispatch:
 
@@ -11,7 +12,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   linux-amd64:
@@ -90,9 +91,33 @@ jobs:
               echo 'Expected exactly one executable auth-server JAR' >&2
               exit 1
           fi
-          version=ci-${GITHUB_SHA:0:12}
+          jar_name=${jars[0]##*/}
+          version=${jar_name#auth-server-}
+          version=${version%.jar}
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+              [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $GITHUB_REF_NAME == "v$version" ]]
+          elif [[ $version == *-SNAPSHOT ]]; then
+              version=ci-${GITHUB_SHA:0:12}
+          fi
           bash scripts/package-jvm.sh "$version" "${jars[0]}" frontend/dist target/jvm-release
           bash scripts/smoke-jvm-package.sh "$version" target/jvm-release
+          {
+              printf 'Source: %s\nWorkflow: %s/%s/actions/runs/%s\n' \
+                  "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+              java --version
+              node --version
+              npm --version
+              docker image inspect --format 'Base image: {{json .RepoDigests}}' docker.io/library/eclipse-temurin:25-jre-noble
+              docker image inspect --format 'Image config: {{.Id}} ({{.Os}}/{{.Architecture}})' "localhost/jauth-hub:$version"
+              python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree.ElementTree import parse
+
+          for report in sorted(Path(".").glob("*/target/surefire-reports/TEST-*.xml")):
+              suite = parse(report).getroot()
+              print("{name}: {tests} tests, {failures} failures, {errors} errors, {skipped} skipped".format(**suite.attrib))
+          PY
+          } > target/jvm-release/BUILD-INFO.txt
 
       - uses: actions/upload-artifact@v6
         with:
@@ -101,3 +126,76 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  stage-github-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: linux-amd64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: jauth-hub-jvm-linux-amd64
+          path: target/jvm-release
+
+      - name: Open the draft for the verified tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+              [[ $draft == true ]]
+          else
+              gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
+                  --title "JAuth Hub ${GITHUB_REF_NAME#v}" --notes-file CHANGELOG.md
+          fi
+
+      - name: Publish and smoke-test the versioned JVM image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          release_dir=target/jvm-release
+          version=${GITHUB_REF_NAME#v}
+          (cd "$release_dir" && sha256sum --check --strict SHA256SUMS)
+          local_image=localhost/jauth-hub:$version
+          image=ghcr.io/${GITHUB_REPOSITORY,,}:$version
+          docker image load -i "$release_dir/jauth-hub-$version-linux-amd64-image.tar.gz"
+          expected=$(docker image inspect --format '{{.Id}}' "$local_image")
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if pull_result=$(docker pull --platform linux/amd64 "$image" 2>&1); then
+              [[ $(docker image inspect --format '{{.Id}}' "$image") == "$expected" ]]
+          elif grep -Eqi 'manifest unknown|name unknown' <<< "$pull_result"; then
+              docker image tag "$local_image" "$image"
+              docker push "$image"
+          else
+              printf '%s\n' "$pull_result" >&2
+              exit 1
+          fi
+          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" \
+              | awk -v prefix="${image%:*}@" 'index($0, prefix) == 1 { print; exit }')
+          [[ $digest =~ @sha256:[0-9a-f]{64}$ ]]
+          docker pull --platform linux/amd64 "$digest"
+          [[ $(docker image inspect --format '{{.Id}}' "$digest") == "$expected" ]]
+          container=$(docker run -d --rm --pull never --publish 127.0.0.1::8080 \
+              --env JAUTH_ISSUER=http://localhost:5173 "$digest")
+          trap 'docker stop "$container" >/dev/null; docker logout ghcr.io >/dev/null' EXIT
+          backend=$(docker port "$container" 8080/tcp)
+          curl --fail --silent --show-error --retry 45 --retry-all-errors --retry-delay 1 --retry-max-time 60 \
+              --max-time 3 "http://$backend/actuator/health/readiness" | jq -e '.status == "UP"'
+          printf 'Registry image: %s\n' "$digest" | tee -a "$release_dir/BUILD-INFO.txt"
+
+      - name: Attach the verified files to a draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          [[ $(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft) == true ]]
+          gh release upload "$GITHUB_REF_NAME" target/jvm-release/* --clobber
