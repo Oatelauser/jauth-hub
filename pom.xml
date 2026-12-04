@@ -20,6 +20,7 @@
     <module>auth-spring</module>
     <module>auth-server</module>
     <module>auth-embedded</module>
+    <module>auth-embedded-starter</module>
     <module>example-web</module>
     <module>example-embedded</module>
   </modules>

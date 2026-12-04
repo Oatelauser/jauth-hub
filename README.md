@@ -17,6 +17,7 @@ JAuth Hub 是面向 Web 应用的独立 OAuth 2.1 / OIDC 认证中心，使用 J
 | `auth-spring` | OAuth/OIDC 端点、安全链、浏览器会话、第三方登录和产品用例编排。 |
 | `auth-server` | 独立运行的启动入口、部署配置与集成验证。 |
 | `auth-embedded` | 在宿主 JVM 内显式启动和关闭认证服务的库。 |
+| `auth-embedded-starter` | Spring Boot 自动配置，按宿主配置启动和关闭嵌入式认证服务。 |
 | `example-web` | 通过 OAuth/OIDC 接入的示例应用。 |
 | `example-embedded` | 在一个 JVM 内运行宿主业务和认证服务的示例。 |
 
@@ -24,7 +25,7 @@ JAuth Hub 是面向 Web 应用的独立 OAuth 2.1 / OIDC 认证中心，使用 J
 
 ## 同 JVM 嵌入
 
-宿主调用 `EmbeddedAuthServer.start(settings)` 启动独立的认证 Web 上下文和监听端口，宿主关闭时释放该实例。认证中心继续提供相同的 OAuth/OIDC 端点和内置账号，可加载独立构建的 Vue 前端。宿主通过已验证的 issuer 和 `sub` 关联业务用户。
+Spring Boot 宿主可以引入 `auth-embedded-starter` 并设置 `jauth.embedded.enabled=true`，由宿主应用管理嵌入式认证服务的生命周期。代码接入也可调用 `EmbeddedAuthServer.start(settings)` 并负责关闭实例。两种方式均启动独立的认证 Web 上下文和监听端口，提供 OAuth/OIDC 端点、内置账号和独立构建的 Vue 前端。宿主通过已验证的 issuer 和 `sub` 关联业务用户。
 
 宿主可注入账号状态查询，用稳定 ID 绑定已有 JAuth 账号，或为已有宿主用户创建并绑定 JAuth 普通账号。开户时可选择由宿主验证已有密码。宿主停用或增加安全版本时，已绑定账号的旧会话与授权凭据失效。[宿主开户接入](example-embedded/README.md#宿主开户)
 

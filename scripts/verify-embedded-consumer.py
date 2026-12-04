@@ -16,8 +16,12 @@ MAVEN_NAMESPACE = "http://maven.apache.org/POM/4.0.0"
 GROUP_ID = "io.github.oatelauser.jauth"
 GROUP_PATH = Path(*GROUP_ID.split("."))
 REPOSITORY_ID = "jauth-embedded-bundle"
-LIBRARIES = ("auth-core", "auth-jdbc", "auth-spring", "auth-embedded")
+LIBRARIES = ("auth-core", "auth-jdbc", "auth-spring", "auth-embedded", "auth-embedded-starter")
 WRAPPER_FILES = ("mvnw", "mvnw.cmd", ".mvn/wrapper/maven-wrapper.properties")
+INTEGRATION_TESTS = (
+    "io.github.oatelauser.embeddedexample.EmbeddedExampleIntegrationTest",
+    "io.github.oatelauser.starterexample.EmbeddedStarterIntegrationTest",
+)
 
 
 def maven(element):
@@ -69,7 +73,7 @@ def prepare_example(bundle, version, source_root):
     embedded = next(
         dependency
         for dependency in pom.find(maven("dependencies"))
-        if dependency.findtext(maven("artifactId")) == "auth-embedded"
+        if dependency.findtext(maven("artifactId")) == "auth-embedded-starter"
     )
     field(embedded, "groupId", GROUP_ID)
     field(embedded, "version", version)
@@ -145,12 +149,18 @@ def verify_consumer(bundle, version, seed_cache):
                 if application.read(f"BOOT-INF/lib/{jar.name}") != expected:
                     raise ValueError(f"Packaged example contains a different library: {jar.name}")
 
-        test_report = example / "target/surefire-reports/TEST-io.github.oatelauser.embeddedexample.EmbeddedExampleIntegrationTest.xml"
-        report = ET.parse(test_report).getroot()
-        tests = int(report.get("tests", "0"))
-        if tests == 0 or any(report.get(status) != "0" for status in ("failures", "errors", "skipped")):
-            raise ValueError("The standalone consumer did not pass all embedded integration tests.")
-        print(f"Standalone consumer passed {tests} integration tests using {GROUP_ID}:auth-embedded:{version}.")
+        reports = example / "target" / "surefire-reports"
+        total_tests = 0
+        for suite in INTEGRATION_TESTS:
+            report = ET.parse(reports / f"TEST-{suite}.xml").getroot()
+            tests = int(report.get("tests", "0"))
+            if tests == 0 or any(report.get(status) != "0" for status in ("failures", "errors", "skipped")):
+                raise ValueError(f"The standalone consumer did not pass all tests in {suite}.")
+            total_tests += tests
+        print(
+            f"Standalone consumer passed {total_tests} integration tests "
+            f"using {GROUP_ID}:auth-embedded-starter:{version}."
+        )
 
 
 def main():

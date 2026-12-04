@@ -166,6 +166,10 @@ public final class EmbeddedAuthServer implements AutoCloseable {
     private static StandardServletEnvironment isolatedEnvironment(Map<String, Object> settings) {
         var config = new HashMap<>(settings);
         config.put("spring.config.location", "classpath:/jauth-runtime.yaml");
+        // Boot binds spring.main during run, after the programmatic shutdown hook setting.
+        config.put("spring.main.register-shutdown-hook", false);
+        // The same classpath can contain the Starter. Only the host context may launch it.
+        config.put("jauth.embedded.enabled", false);
         // The authentication listener exposes only its explicit frontend resource handlers.
         config.put("spring.web.resources.add-mappings", false);
         var environment = new StandardServletEnvironment();

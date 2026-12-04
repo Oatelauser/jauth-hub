@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MAVEN_NAMESPACE = "http://maven.apache.org/POM/4.0.0"
 NAMESPACES = {"m": MAVEN_NAMESPACE}
 GROUP = "io.github.oatelauser.jauth"
-MODULES = ("auth-core", "auth-jdbc", "auth-spring", "auth-embedded")
+MODULES = ("auth-core", "auth-jdbc", "auth-spring", "auth-embedded", "auth-embedded-starter")
 
 
 def checkout_snapshot(source, commit):
@@ -61,7 +61,7 @@ def package_modules(source, offline):
     if offline:
         command.append("-o")
     subprocess.run(
-        [*command, "-B", "-ntp", "-pl", "auth-embedded", "-am", "-DskipTests", "package"],
+        [*command, "-B", "-ntp", "-pl", "auth-embedded-starter", "-am", "-DskipTests", "package"],
         cwd=source,
         check=True,
     )
@@ -140,7 +140,7 @@ def main():
         package_modules(source, args.offline)
         assemble_bundle(staging, source, version, commit, args.frontend.resolve())
         staging.rename(output)
-    print(f"{GROUP}:auth-embedded:{version}\n{output}")
+    print(f"{GROUP}:auth-embedded-starter:{version}\n{output}")
 
 
 if __name__ == "__main__":
