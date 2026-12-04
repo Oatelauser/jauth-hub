@@ -12,18 +12,22 @@ import static io.github.oatelauser.jauthhub.AccountLifecycle.Outcome.OWNED_APPLI
 import static io.github.oatelauser.jauthhub.AccountLifecycle.Outcome.UNCHANGED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
@@ -43,6 +47,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class AccountLifecycleIntegrationTest {
 
@@ -136,6 +141,96 @@ class AccountLifecycleIntegrationTest {
     }
 
     @Test
+    void removingLastUpstreamLinkRequiresCurrentHostPasswordProof() {
+        flyway(h2, "h2").load().migrate();
+        try (var node = node(h2)) {
+            var jdbc = node.getBean(JdbcTemplate.class);
+            String hostId = "host-member";
+            String provider = "github";
+            String password = UUID.randomUUID().toString();
+            var hostRevision = new AtomicLong(1);
+            var verifierAvailable = new AtomicBoolean(true);
+            seedHostLinkedIdentity(jdbc, hostId, provider, hostRevision.get());
+
+            var sources = new StaticListableBeanFactory();
+            HostAccountStateSource state =
+                    id -> Optional.of(new HostAccountStateSource.State(true, hostRevision.get()));
+            HostAccountPasswordVerifier verifier = (id, supplied) -> {
+                if (!verifierAvailable.get()) {
+                    throw new IllegalStateException("Fixture host verifier unavailable");
+                }
+                return hostId.equals(id) && password.equals(supplied)
+                        ? OptionalLong.of(hostRevision.get())
+                        : OptionalLong.empty();
+            };
+            sources.addBean("hostAccountStateSource", state);
+            sources.addBean("hostAccountPasswordVerifier", verifier);
+            var transactionManager = node.getBean(PlatformTransactionManager.class);
+            var transactions = new TransactionTemplate(transactionManager);
+            var revocation = new AccountAccessRevocation(jdbc);
+            var authority = new HostAccountAuthority(
+                    jdbc, transactionManager, revocation, sources.getBeanProvider(HostAccountStateSource.class));
+            var proof = new HostAccountPasswordProof(
+                    jdbc,
+                    new JdbcAccountDirectory(jdbc, authority),
+                    sources.getBeanProvider(HostAccountPasswordVerifier.class));
+            var unlink = new AccountIdentityUnlink(
+                    jdbc, mock(UpstreamCatalog.class), revocation, node.getBean(SecurityAudit.class), proof);
+            var originalSession = authentication(memberId, false, 0);
+            assertThat(removeLink(transactions, unlink, originalSession, provider, null))
+                    .isEqualTo(AccountIdentityUnlink.Outcome.HOST_PASSWORD_REQUIRED);
+            assertThat(removeLink(transactions, unlink, originalSession, provider, "wrong-password"))
+                    .isEqualTo(AccountIdentityUnlink.Outcome.HOST_PASSWORD_REQUIRED);
+            verifierAvailable.set(false);
+            assertThat(removeLink(transactions, unlink, originalSession, provider, password))
+                    .isEqualTo(AccountIdentityUnlink.Outcome.HOST_PASSWORD_REQUIRED);
+            verifierAvailable.set(true);
+            hostRevision.incrementAndGet();
+            assertThat(removeLink(transactions, unlink, originalSession, provider, password))
+                    .isEqualTo(AccountIdentityUnlink.Outcome.INVALID);
+
+            String linkedProviders = "select provider_id from jauth_upstream_identity where local_account_id = ?";
+            assertThat(jdbc.queryForList(linkedProviders, String.class, memberId))
+                    .containsExactly(provider);
+            seedClient(jdbc, transferId, TRANSFER_NAME);
+            seedGrant(jdbc, transferId, memberId);
+            var renewedSession = authentication(memberId, false, 1);
+            assertThat(removeLink(transactions, unlink, renewedSession, provider, password))
+                    .isEqualTo(AccountIdentityUnlink.Outcome.REMOVED);
+            assertThat(jdbc.queryForList(linkedProviders, String.class, memberId))
+                    .isEmpty();
+            assertThat(jdbc.queryForObject(AUTHORIZATION_COUNT, Integer.class, memberId))
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "select security_version from jauth_local_account where id = ?", Long.class, memberId))
+                    .isEqualTo(2L);
+        }
+    }
+
+    private static AccountIdentityUnlink.Outcome removeLink(
+            TransactionTemplate transactions,
+            AccountIdentityUnlink unlink,
+            Authentication session,
+            String provider,
+            String password) {
+        return transactions.execute(status -> unlink.remove(session, provider, password));
+    }
+
+    private void seedHostLinkedIdentity(JdbcTemplate jdbc, String hostId, String provider, long hostRevision) {
+        jdbc.update("""
+                insert into jauth_local_account (id, username, enabled, host_password_managed) values (?, ?, true, true)
+                """, memberId, USERNAME);
+        jdbc.update("""
+                insert into jauth_host_account (local_account_id, host_account_id, host_revision, host_enabled)
+                values (?, ?, ?, true)
+                """, memberId, hostId, hostRevision);
+        jdbc.update("""
+                insert into jauth_upstream_identity (provider_id, issuer, subject, local_account_id)
+                values (?, 'https://github.com', 'host-linked-subject', ?)
+                """, provider, memberId);
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = POSTGRES_URL, matches = "jdbc:postgresql:.*")
     void postgresProvisioningRespectsContactPolicyAndRetiresDeletedRequests() {
         withPostgres(this::assertProvisioningLifecycle);
@@ -204,6 +299,7 @@ class AccountLifecycleIntegrationTest {
                 hostAccounts,
                 new BCryptPasswordEncoder(BCRYPT_TEST_COST),
                 node.getBean(SecurityAudit.class),
+                sources.getBeanProvider(HostAccountPasswordVerifier.class),
                 "verified-email");
     }
 

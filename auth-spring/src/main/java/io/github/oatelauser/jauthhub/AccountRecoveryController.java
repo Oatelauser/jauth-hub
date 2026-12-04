@@ -61,7 +61,10 @@ final class AccountRecoveryController {
 
     @GetMapping("/api/account/security")
     ResponseEntity<SecurityView> security(Authentication authentication) {
-        return reply(HttpStatus.OK, new SecurityView(accounts.canConfirmWithPassword(authentication.getName())));
+        String subject = authentication.getName();
+        return reply(
+                HttpStatus.OK,
+                new SecurityView(accounts.hasLocalPassword(subject), accounts.hostManagedPassword(subject)));
     }
 
     @PostMapping(path = "/api/account/password", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
@@ -94,6 +97,7 @@ final class AccountRecoveryController {
             case CHANGED -> reply(HttpStatus.OK, new StatusView("changed"));
             case INVALID_PASSWORD -> error(HttpStatus.BAD_REQUEST, "invalid_password");
             case INVALID_CURRENT_PASSWORD -> error(HttpStatus.BAD_REQUEST, "invalid_current_password");
+            case MANAGED_BY_HOST -> error(HttpStatus.CONFLICT, "password_managed_by_host");
             case INVALID_CHALLENGE -> error(HttpStatus.BAD_REQUEST, "invalid_challenge");
             case STALE_SESSION -> error(HttpStatus.UNAUTHORIZED, "login_required");
         };
@@ -116,7 +120,7 @@ final class AccountRecoveryController {
 
     record RecoveryMode(String mode, boolean available) {}
 
-    record SecurityView(boolean hasPassword) {}
+    record SecurityView(boolean hasPassword, boolean hostManagedPassword) {}
 
     record StatusView(String status) {}
 

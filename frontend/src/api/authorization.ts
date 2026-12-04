@@ -39,6 +39,7 @@ export interface AccountProvider extends LoginProvider {
 export interface AccountProviders {
   providers: AccountProvider[]
   canConfirmWithPassword: boolean
+  hostManagedPassword?: boolean
 }
 
 export interface AuthorizedApplication {
@@ -130,6 +131,7 @@ function isAccountProvider(value: unknown): value is AccountProvider {
 
 function isAccountProviders(value: unknown): value is AccountProviders {
   return isRecord(value) && typeof value.canConfirmWithPassword === 'boolean'
+    && (value.hostManagedPassword === undefined || typeof value.hostManagedPassword === 'boolean')
     && Array.isArray(value.providers) && value.providers.every(isAccountProvider)
 }
 

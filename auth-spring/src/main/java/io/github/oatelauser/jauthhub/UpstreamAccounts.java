@@ -2,7 +2,6 @@ package io.github.oatelauser.jauthhub;
 
 import static io.github.oatelauser.jauthhub.SignupPolicy.Kind.EXTERNAL;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -14,11 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 class UpstreamAccounts {
 
-    private static final int MAX_BCRYPT_BYTES = 72;
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
     private final SignupPolicy signupPolicy;
     private final HostAccountAuthority hostAccounts;
+    private final HostAccountPasswordProof hostPasswords;
     private final boolean verifiedEmailRequired;
     private final Predicate<UpstreamIdentity> emailTrust;
 
@@ -27,12 +26,14 @@ class UpstreamAccounts {
             PasswordEncoder encoder,
             SignupPolicy signupPolicy,
             HostAccountAuthority hostAccounts,
+            HostAccountPasswordProof hostPasswords,
             boolean verifiedEmailRequired,
             Predicate<UpstreamIdentity> emailTrust) {
         this.jdbc = jdbc;
         this.encoder = encoder;
         this.signupPolicy = signupPolicy;
         this.hostAccounts = hostAccounts;
+        this.hostPasswords = hostPasswords;
         this.verifiedEmailRequired = verifiedEmailRequired;
         this.emailTrust = emailTrust;
     }
@@ -77,11 +78,23 @@ class UpstreamAccounts {
     }
 
     boolean canConfirmWithPassword(String localAccountId) {
+        // Ownership still requires proof while the host verifier is unavailable.
+        return hostManagedPassword(localAccountId) || hasLocalPassword(localAccountId);
+    }
+
+    boolean hasLocalPassword(String localAccountId) {
         return passwordHash(localAccountId).isPresent();
     }
 
+    boolean hostManagedPassword(String localAccountId) {
+        return hostPasswords.managed(localAccountId);
+    }
+
     boolean passwordMatches(String localAccountId, String password) {
-        if (password == null || password.getBytes(StandardCharsets.UTF_8).length > MAX_BCRYPT_BYTES) {
+        if (hostManagedPassword(localAccountId)) {
+            return hostPasswords.verify(localAccountId, password).isPresent();
+        }
+        if (!AccountFields.matchesBcryptLength(password)) {
             return false;
         }
         return passwordHash(localAccountId)

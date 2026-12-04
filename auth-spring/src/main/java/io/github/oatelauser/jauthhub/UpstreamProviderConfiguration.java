@@ -50,11 +50,18 @@ class UpstreamProviderConfiguration {
             PasswordEncoder encoder,
             SignupPolicy signupPolicy,
             HostAccountAuthority hostAccounts,
+            HostAccountPasswordProof hostPasswords,
             @Value("${JAUTH_ACCOUNT_MAIL_POLICY:verified-email}") String mailPolicy,
             UpstreamCatalog catalog) {
         boolean requiresVerifiedEmail = AccountFields.requiresVerifiedEmail(mailPolicy);
         return new UpstreamAccounts(
-                jdbc, encoder, signupPolicy, hostAccounts, requiresVerifiedEmail, catalog::trustVerifiedEmail);
+                jdbc,
+                encoder,
+                signupPolicy,
+                hostAccounts,
+                hostPasswords,
+                requiresVerifiedEmail,
+                catalog::trustVerifiedEmail);
     }
 
     @Bean

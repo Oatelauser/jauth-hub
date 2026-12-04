@@ -28,7 +28,8 @@ const query = new URLSearchParams(window.location.search)
 const error = query.get('error')
 const initialError = error === 'password' || error === 'unavailable' || error === 'conflict' || error === 'expired'
   ? copy.errors[error] : error === 'last_method' ? recovery.connections.lastMethod
-    : error === 'reauth' ? recovery.connections.stale : undefined
+    : error === 'host_password' ? recovery.connections.hostPasswordRequired
+      : error === 'reauth' ? recovery.connections.stale : undefined
 const bound = query.get('bound')
 const sessionError = query.get('session')
 const sessionNotice = sessionError === 'unavailable' || sessionError === 'expired'
@@ -43,6 +44,12 @@ const bindHeading = ref<HTMLElement>()
 const submitting = ref<'bind' | 'logout'>()
 const confirmAllDevices = ref(false)
 const unlinkProvider = ref<AccountProvider>()
+const unlinkNeedsHostPassword = computed(() =>
+  account.value?.hostManagedPassword && unlinkProvider.value
+    && !account.value.providers.some(provider =>
+      provider.id !== unlinkProvider.value?.id && provider.bound && provider.enabled,
+    ),
+)
 const chosenProvider = computed(() => account.value?.providers.find(provider => provider.id === selected.value))
 const newlyLinked = computed(() => account.value?.providers.find(provider =>
   isProviderId(bound) && provider.id === bound && provider.bound,
@@ -230,7 +237,17 @@ onMounted(loadConnections)
         :confirm-label="recovery.connections.remove"
         :pending-label="recovery.connections.working"
         @close="unlinkProvider = undefined"
-      />
+      >
+        <template #fields>
+          <div v-if="unlinkNeedsHostPassword" class="flow-form">
+            <label class="flow-label" for="unlink-password">{{ recovery.connections.hostPassword }}</label>
+            <input
+              id="unlink-password" class="flow-input" type="password" name="password"
+              autocomplete="current-password" maxlength="256" required
+            >
+          </div>
+        </template>
+      </ConfirmAccountAction>
       <ConfirmAccountAction
         v-if="confirmAllDevices"
         :title="sessionsCopy.confirmTitle"

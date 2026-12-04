@@ -49,7 +49,8 @@ onMounted(loadSettings)
     <p v-if="loading" class="flow-message" role="status">{{ recovery.loading }}</p>
     <template v-else-if="settings?.ok">
       <h2 class="security-section-title">{{ copy.section }}</h2>
-      <p v-if="!settings.data.hasPassword" class="flow-intro">{{ copy.noPassword }}</p>
+      <p v-if="settings.data.hostManagedPassword" class="flow-intro">{{ copy.hostManaged }}</p>
+      <p v-else-if="!settings.data.hasPassword" class="flow-intro">{{ copy.noPassword }}</p>
       <template v-else>
         <p class="flow-intro">{{ copy.intro }}</p>
         <p v-if="confirmationIssue" class="flow-message" data-tone="error" role="alert">{{ copy.mismatch }}</p>

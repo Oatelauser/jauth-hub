@@ -46,6 +46,7 @@ function submit(event: SubmitEvent) {
     <form method="post" :action="action" @submit="submit">
       <input type="hidden" :name="csrf.parameterName" :value="csrf.token">
       <input v-if="applicationId" type="hidden" name="id" :value="applicationId">
+      <slot name="fields" />
       <div class="flow-actions">
         <ElButton
           class="flow-button secondary-button"

@@ -50,6 +50,24 @@ public final class EmbeddedAuthServer implements AutoCloseable {
      * @return the running listener
      */
     public static EmbeddedAuthServer start(Map<String, Object> settings, HostAccountStateSource accountState) {
+        return start(settings, accountState, null);
+    }
+
+    /**
+     * Starts JAuth with a host password verifier for accounts explicitly provisioned to use it.
+     *
+     * @param settings isolated JAuth configuration
+     * @param accountState committed host account state, required when a verifier is supplied
+     * @param passwordVerifier committed host password verification, or null to omit it
+     * @return the running listener
+     */
+    public static EmbeddedAuthServer start(
+            Map<String, Object> settings,
+            HostAccountStateSource accountState,
+            HostAccountPasswordVerifier passwordVerifier) {
+        if (passwordVerifier != null && accountState == null) {
+            throw new IllegalArgumentException("Host password verification requires a host account state source");
+        }
         requireSetting(settings, "jauth.issuer");
         requireSetting(settings, "server.port");
         requireSetting(settings, "jauth.data-dir");
@@ -69,6 +87,9 @@ public final class EmbeddedAuthServer implements AutoCloseable {
             RestoreMaintenanceGate.requireNormalMode(environment);
             if (accountState != null) {
                 context.getBeanFactory().registerSingleton("hostAccountStateSource", accountState);
+            }
+            if (passwordVerifier != null) {
+                context.getBeanFactory().registerSingleton("hostAccountPasswordVerifier", passwordVerifier);
             }
         });
 
@@ -119,6 +140,22 @@ public final class EmbeddedAuthServer implements AutoCloseable {
             UUID requestId, String hostAccountId, String username, String initialPassword, String verifiedEmail) {
         return context.getBean(HostAccountProvisioning.class)
                 .provision(requestId, hostAccountId, username, initialPassword, verifiedEmail);
+    }
+
+    /**
+     * Creates and binds an ordinary JAuth account whose password is verified by the host.
+     * Call from authorized host administration code after committing the host account.
+     *
+     * @param requestId the random UUID persisted and reused for retries of this request
+     * @param hostAccountId the immutable identifier of the active host account
+     * @param username the new JAuth login name
+     * @param verifiedEmail a host-verified address, or null under the no-mail policy
+     * @return the stable JAuth subject
+     */
+    public String provisionHostPasswordAccount(
+            UUID requestId, String hostAccountId, String username, String verifiedEmail) {
+        return context.getBean(HostAccountProvisioning.class)
+                .provisionUsingHostPassword(requestId, hostAccountId, username, verifiedEmail);
     }
 
     @Override

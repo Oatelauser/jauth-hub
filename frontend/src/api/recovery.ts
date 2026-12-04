@@ -8,6 +8,7 @@ interface RecoveryPolicy {
 
 interface PasswordSettings {
   hasPassword: boolean
+  hostManagedPassword?: boolean
 }
 
 export interface RecoveryTarget {
@@ -20,7 +21,9 @@ export interface RecoveryTarget {
 
 const recoveryPath = '/api/session/password-recovery'
 const adminPath = '/api/admin/accounts'
-const writeErrors = ['invalid_password', 'invalid_current_password', 'invalid_challenge', 'reauth_required'] as const
+const writeErrors = [
+  'invalid_password', 'invalid_current_password', 'invalid_challenge', 'reauth_required', 'password_managed_by_host',
+] as const
 type WriteIssue = typeof writeErrors[number] | 'unauthorized' | 'expired' | 'unavailable' | 'rate_limited'
 type WriteResult = { ok: true } | { ok: false; issue: WriteIssue }
 
@@ -30,6 +33,7 @@ function isRecoveryPolicy(value: unknown): value is RecoveryPolicy {
 
 function isPasswordSettings(value: unknown): value is PasswordSettings {
   return isRecord(value) && typeof value.hasPassword === 'boolean'
+    && (value.hostManagedPassword === undefined || typeof value.hostManagedPassword === 'boolean')
 }
 
 function isRecoveryTarget(value: unknown): value is RecoveryTarget {
@@ -93,7 +97,7 @@ async function writePasswordForm(
     const value: unknown = await response.json().catch(() => undefined)
     const status = expected === 'accepted' ? 202 : 200
     if (response.status === status && isRecord(value) && value.status === expected) return { ok: true }
-    if ((response.status === 400 || response.status === 403) && isRecord(value)) {
+    if ((response.status === 400 || response.status === 403 || response.status === 409) && isRecord(value)) {
       const issue = writeErrors.find(code => code === value.code)
       if (issue) return { ok: false, issue }
     }

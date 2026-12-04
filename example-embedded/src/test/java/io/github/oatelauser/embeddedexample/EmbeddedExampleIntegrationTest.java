@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nimbusds.jose.util.JSONObjectUtils;
 import io.github.oatelauser.jauthhub.EmbeddedAuthServer;
+import io.github.oatelauser.jauthhub.HostAccountPasswordVerifier;
 import io.github.oatelauser.jauthhub.HostAccountStateSource;
 import java.net.ConnectException;
 import java.net.CookieManager;
@@ -25,11 +26,13 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,6 +42,8 @@ import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
@@ -62,6 +67,10 @@ class EmbeddedExampleIntegrationTest {
     private static final String CALLBACK = "/login/oauth2/code/jauth";
     private static final String CSRF = "/api/session/csrf";
     private static final String LOGIN = "/api/session/login";
+    private static final String SECURITY = "/api/account/security";
+    private static final String PASSWORD_CHANGE = "/api/account/password";
+    private static final String MFA_SETTINGS = "/api/account/mfa";
+    private static final String MFA_INTERACTION = "/api/session/mfa";
     private static final String REGISTRATION = "/api/session/registration";
     private static final String REVOKE = "/api/account/authorizations/revoke";
     private static final String AUDIENCE_SCOPE = "example.read";
@@ -234,6 +243,157 @@ class EmbeddedExampleIntegrationTest {
         }
     }
 
+    @Test
+    void hostPasswordProofMustMatchTheCommittedHostRevision() throws Exception {
+        Origins origins = localOrigins();
+        String original = UUID.randomUUID().toString().repeat(3);
+        String replacement = UUID.randomUUID().toString().repeat(3);
+        UUID requestId = UUID.randomUUID();
+        JdbcTemplate hostUsers = createHostUsers();
+        var encoder = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+        replaceHostPassword(hostUsers, encoder, HOST_ACCOUNT, original);
+        var rotateAfterProof = new AtomicReference<String>();
+        HostAccountPasswordVerifier verifier = hostPasswordVerifier(hostUsers, encoder, rotateAfterProof);
+
+        String subject;
+        try (var browser = newBrowser();
+                var visitor = newBrowser();
+                var server = startAccountServer(origins, hostUsers, Map.of(), verifier)) {
+            subject = server.provisionHostPasswordAccount(requestId, HOST_ACCOUNT, USERNAME, null);
+            assertThat(server.provisionHostPasswordAccount(requestId, HOST_ACCOUNT, USERNAME, null))
+                    .isEqualTo(subject);
+            assertThatThrownBy(() -> server.provisionAccount(
+                            requestId, HOST_ACCOUNT, USERNAME, UUID.randomUUID().toString(), null))
+                    .isInstanceOf(IllegalStateException.class);
+
+            var visitorProtocol = new HostAccountProtocol(visitor, origins);
+            visitorProtocol.submitPassword(replacement);
+            visitorProtocol.assertSession(false);
+
+            var protocol = new HostAccountProtocol(browser, origins);
+            protocol.signIn(original);
+            var grants = protocol.issue();
+            assertThat(protocol.activeSubject(grants.access())).isEqualTo(subject);
+            assertHostPasswordCannotBeChangedLocally(browser, origins.auth(), original);
+            assertMfaRequiresHostPassword(browser, origins.auth(), original, replacement);
+
+            rotateAfterProof.set(replacement);
+            visitorProtocol.submitPassword(original);
+            visitorProtocol.assertSession(false);
+            assertThat(rotateAfterProof.get()).isNull();
+            protocol.assertRevoked(grants);
+            assertThat(get(browser, origins.auth().resolve(MFA_INTERACTION)).statusCode())
+                    .isEqualTo(404);
+
+            visitorProtocol.submitPassword(original);
+            visitorProtocol.assertSession(false);
+            visitorProtocol.signIn(replacement);
+            assertThat(visitorProtocol.activeSubject(visitorProtocol.issue().access()))
+                    .isEqualTo(subject);
+        }
+        assertMissingHostVerifierDeniesPasswordLogin(origins, hostUsers, requestId, replacement);
+        assertNoLocalPasswordHash(subject);
+    }
+
+    private static HttpClient newBrowser() {
+        return HttpClient.newBuilder()
+                .cookieHandler(new CookieManager())
+                .connectTimeout(TIMEOUT)
+                .build();
+    }
+
+    private static void assertHostPasswordCannotBeChangedLocally(HttpClient browser, URI issuer, String original)
+            throws Exception {
+        assertThat(json(get(browser, issuer.resolve(SECURITY))))
+                .containsEntry("hasPassword", false)
+                .containsEntry("hostManagedPassword", true);
+        var attemptedChange = post(
+                browser,
+                issuer.resolve(PASSWORD_CHANGE),
+                form(
+                        browser,
+                        issuer,
+                        Map.of(
+                                "currentPassword",
+                                original,
+                                "newPassword",
+                                UUID.randomUUID().toString())));
+        assertThat(attemptedChange.statusCode()).isEqualTo(409);
+    }
+
+    private static void assertMfaRequiresHostPassword(HttpClient browser, URI issuer, String correct, String wrong)
+            throws Exception {
+        assertThat(json(get(browser, issuer.resolve(MFA_SETTINGS))))
+                .containsEntry("canConfirmWithPassword", true)
+                .containsEntry("enrolled", false);
+        URI start = issuer.resolve(MFA_SETTINGS + "/start");
+        var rejected = post(browser, start, form(browser, issuer, Map.of("password", wrong)));
+        assertThat(location(rejected)).isEqualTo("/account/connections?mfa=password");
+        var accepted = post(browser, start, form(browser, issuer, Map.of("password", correct)));
+        assertThat(location(accepted)).isEqualTo("/auth/mfa/setup");
+        assertThat(json(get(browser, issuer.resolve(MFA_INTERACTION)))).containsEntry("stage", "setup");
+    }
+
+    private void assertMissingHostVerifierDeniesPasswordLogin(
+            Origins origins, JdbcTemplate hostUsers, UUID requestId, String password) throws Exception {
+        try (var browser = newBrowser();
+                var server = startAccountServer(origins, hostUsers, Map.of())) {
+            var protocol = new HostAccountProtocol(browser, origins);
+            protocol.submitPassword(password);
+            protocol.assertSession(false);
+            assertThatThrownBy(() -> server.provisionHostPasswordAccount(requestId, HOST_ACCOUNT, USERNAME, null))
+                    .isInstanceOf(IllegalStateException.class);
+            String localPassword = UUID.randomUUID().toString();
+            assertThatThrownBy(() -> server.provisionAccount(requestId, HOST_ACCOUNT, USERNAME, localPassword, null))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() ->
+                            server.provisionAccount(UUID.randomUUID(), HOST_ACCOUNT, "other-user", localPassword, null))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    private void assertNoLocalPasswordHash(String subject) {
+        var auth = new JdbcTemplate(new DriverManagerDataSource(
+                "jdbc:h2:file:" + directory.resolve("auth-state").resolve("jauth") + ";IFEXISTS=TRUE", "sa", ""));
+        assertThat(auth.queryForObject(
+                        "select password_hash from jauth_local_account where id = ?", String.class, subject))
+                .isNull();
+    }
+
+    private static HostAccountPasswordVerifier hostPasswordVerifier(
+            JdbcTemplate hostUsers, PasswordEncoder encoder, AtomicReference<String> rotateAfterProof) {
+        return (hostId, password) -> {
+            var match = hostUsers
+                    .query(
+                            """
+                            select password_hash, security_revision from host_user
+                            where id = ? and enabled = true and password_hash is not null
+                            """,
+                            (row, index) ->
+                                    new HostPassword(row.getString("password_hash"), row.getLong("security_revision")),
+                            hostId)
+                    .stream()
+                    .filter(stored -> encoder.matches(password, stored.hash()))
+                    .findFirst();
+            if (match.isEmpty()) {
+                return OptionalLong.empty();
+            }
+            // Commit a password change after the proof was taken, before JAuth can use it.
+            String replacement = rotateAfterProof.getAndSet(null);
+            if (replacement != null) {
+                replaceHostPassword(hostUsers, encoder, hostId, replacement);
+            }
+            return OptionalLong.of(match.get().revision());
+        };
+    }
+
+    private static void replaceHostPassword(
+            JdbcTemplate hostUsers, PasswordEncoder encoder, String hostId, String password) {
+        assertThat(hostUsers.update("""
+                        update host_user set password_hash = ?, security_revision = security_revision + 1 where id = ?
+                        """, encoder.encode(password), hostId)).isEqualTo(1);
+    }
+
     private static String provisionConcurrently(EmbeddedAuthServer server, UUID requestId, String password)
             throws Exception {
         var start = new CyclicBarrier(2);
@@ -291,7 +451,8 @@ class EmbeddedExampleIntegrationTest {
                 create table host_user (
                     id varchar(100) primary key,
                     enabled boolean not null,
-                    security_revision bigint not null
+                    security_revision bigint not null,
+                    password_hash varchar(255)
                 )
                 """);
         hostUsers.update("insert into host_user (id, enabled, security_revision) values (?, true, 0)", HOST_ACCOUNT);
@@ -306,6 +467,14 @@ class EmbeddedExampleIntegrationTest {
 
     private EmbeddedAuthServer startAccountServer(
             Origins origins, JdbcTemplate hostUsers, Map<String, Object> accountSettings) {
+        return startAccountServer(origins, hostUsers, accountSettings, null);
+    }
+
+    private EmbeddedAuthServer startAccountServer(
+            Origins origins,
+            JdbcTemplate hostUsers,
+            Map<String, Object> accountSettings,
+            HostAccountPasswordVerifier verifier) {
         HostAccountStateSource source = hostAccountId -> hostUsers
                 .query(
                         """
@@ -325,7 +494,7 @@ class EmbeddedExampleIntegrationTest {
         settings.put("JAUTH_WEB_CLIENT_SECRET_HASH", "{bcrypt}" + encoder.encode(webSecret));
         settings.put("JAUTH_RESOURCE_CLIENT_SECRET_HASH", "{bcrypt}" + encoder.encode(resourceSecret));
         settings.put("JAUTH_WEB_REDIRECT_URI", origins.host().resolve(CALLBACK).toString());
-        return EmbeddedAuthServer.start(settings, source);
+        return EmbeddedAuthServer.start(settings, source, verifier);
     }
 
     private Path createLocalAccount(String password) throws Exception {
@@ -583,6 +752,8 @@ class EmbeddedExampleIntegrationTest {
     }
 
     private record PendingCode(String value, String verifier) {}
+
+    private record HostPassword(String hash, long revision) {}
 
     private record Grants(String access, String previousAccess, String refresh, PendingCode pending) {}
 

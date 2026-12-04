@@ -22,7 +22,7 @@ class AccountRecovery {
     private static final String ADMIN_ROLE = "ROLE_ADMIN";
     private static final String DELETE_CHALLENGE = "delete from jauth_password_reset where account_id = ?";
     private static final String LOCK_ACCOUNT = """
-            select id, verified_email, password_hash, security_version, is_admin
+            select id, verified_email, password_hash, security_version, is_admin, host_password_managed
             from jauth_local_account
             where id = ? and enabled = true for update
             """;
@@ -60,6 +60,9 @@ class AccountRecovery {
         LockedAccount account = lockAccount(current.getName());
         if (!matchesSession(current, account)) {
             return Outcome.STALE_SESSION;
+        }
+        if (account.hostManagedPassword()) {
+            return Outcome.MANAGED_BY_HOST;
         }
         if (!account.hasPassword()
                 || !AccountFields.matchesBcryptLength(currentPassword)
@@ -225,7 +228,8 @@ class AccountRecovery {
                                 row.getString("verified_email"),
                                 row.getString("password_hash"),
                                 row.getLong("security_version"),
-                                row.getBoolean("is_admin")),
+                                row.getBoolean("is_admin"),
+                                row.getBoolean("host_password_managed")),
                         accountId)
                 .stream()
                 .findFirst()
@@ -251,7 +255,8 @@ class AccountRecovery {
         }
     }
 
-    private record LockedAccount(String id, String email, String passwordHash, long version, boolean admin) {
+    private record LockedAccount(
+            String id, String email, String passwordHash, long version, boolean admin, boolean hostManagedPassword) {
         boolean hasPassword() {
             return passwordHash != null;
         }
@@ -269,6 +274,8 @@ class AccountRecovery {
         INVALID_PASSWORD,
         /** The supplied password did not authenticate the existing local credential. */
         INVALID_CURRENT_PASSWORD,
+        /** The host owns changes to this account's password. */
+        MANAGED_BY_HOST,
         /** The reset proof is unavailable, expired, spent, or superseded. */
         INVALID_CHALLENGE,
         /** The account changed or the browser session is no longer current. */

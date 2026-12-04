@@ -259,8 +259,8 @@ class AuthSecurityConfiguration {
 
     @Bean
     AuthenticationProvider localAccountAuthenticationProvider(
-            LocalAccountServiceImpl accounts, PasswordEncoder encoder) {
-        return new LocalAccountAuthenticationProvider(accounts, encoder);
+            LocalAccountServiceImpl accounts, PasswordEncoder encoder, HostAccountPasswordProof hostPasswords) {
+        return new LocalAccountAuthenticationProvider(accounts, encoder, hostPasswords);
     }
 
     private static void installConsentProvider(

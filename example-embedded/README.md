@@ -66,7 +66,7 @@ var server = EmbeddedAuthServer.start(settings, accountStateSource);
 
 适配器读取宿主主库已提交的启停状态和安全版本，配置连接及查询超时。每次停用、启用或主动撤销时，在宿主事务中同步递增版本。先提交宿主事务，再调用 JAuth，避免两个数据库互相等待。即使 JAuth 在停用期间没有收到请求，恢复启用后的旧会话、授权码和令牌仍然失效。已进入执行的业务请求可能继续完成。
 
-查不到绑定用户、宿主查询不可用或版本回退时，绑定账号无法认证或使用令牌。未绑定账号继续使用内置目录，可以保留独立的应急管理员。管理控制台仍展示 JAuth 自己的启停状态。密码、MFA、身份绑定和授权同意继续由 JAuth 管理。整库恢复时，在恢复流量前核对并补回恢复点之后的绑定，宿主的安全版本也需保持单调递增。
+查不到绑定用户、宿主查询不可用或版本回退时，绑定账号无法认证或使用令牌。未绑定账号继续使用内置目录，可以保留独立的应急管理员。管理控制台仍展示 JAuth 自己的启停状态。JAuth 管理本地密码、MFA、身份绑定和授权同意。整库恢复时，在恢复流量前核对并补回恢复点之后的绑定，宿主的安全版本也需保持单调递增。
 
 ### 宿主开户
 
@@ -81,3 +81,17 @@ String subject = server.provisionAccount(requestId, hostAccountId, username, ini
 超时后，用原请求标识、宿主用户 ID 和用户名重试。若绑定和账号仍符合原请求，返回原 `subject`，保留当前密码和邮箱。请求与绑定不符、用户名已变更或账号已删除时，重试会被拒绝。新请求遇到已绑定的宿主用户或被占用的用户名、已验证邮箱时会失败。删除账号后，JAuth 在账号墓碑上保留随机请求标识，防止延迟重试重新开户。需要为仍有效的宿主用户重新开户时，由宿主重新核验并发起新请求，JAuth 将分配新的 `subject`。
 
 从备份恢复时，开放开户前核对宿主保留的请求记录及恢复点之后的删除。恢复后的库可能缺少后来写入的请求标识。
+
+### 使用宿主管理的密码
+
+通过 `HostAccountPasswordVerifier` 接入宿主现有的密码验证器，再使用 `provisionHostPasswordAccount` 为已启用的宿主账号开户。使用上文相同的开户授权、请求标识和邮箱策略。
+
+```java
+HostAccountPasswordVerifier verifier = hostCredentials::verifyAndReadRevision;
+var server = EmbeddedAuthServer.start(settings, accountStateSource, verifier);
+String subject = server.provisionHostPasswordAccount(requestId, hostAccountId, username, verifiedEmail);
+```
+
+实现 `verifyAndReadRevision` 时，用宿主稳定 ID 从权威库读取同一份已提交的启用状态、密码散列和安全版本。按宿主规则验证用户输入，成功返回该快照的 `OptionalLong.of(revision)`，验证失败返回 `OptionalLong.empty()`，存储故障抛出异常。适配器须沿用宿主的限流和锁定策略，设置连接与读取超时，避免记录密码或将散列传给 JAuth。
+
+用户在 JAuth 登录页输入开户时登记的 JAuth 用户名和已有宿主密码。宿主密码沿用表单的 256 长度限制（按 Java `String.length()` 计算）。登录、MFA 和第三方身份绑定仍走原流程，解绑最后一个可用的第三方登录方式前需要验证宿主密码。修改和找回宿主密码由宿主处理。宿主在同一事务中更新密码与安全版本，JAuth 会拒绝过时的密码验证结果并撤销旧会话及授权。原有 `provisionAccount` 账号继续使用自己的 JAuth 密码。

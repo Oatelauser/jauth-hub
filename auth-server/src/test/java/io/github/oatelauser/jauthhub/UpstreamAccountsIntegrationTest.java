@@ -267,6 +267,7 @@ class UpstreamAccountsIntegrationTest {
                         encoder,
                         policy,
                         localAuthority(jdbc),
+                        mock(HostAccountPasswordProof.class),
                         mail,
                         identity -> trust
                                 && UpstreamProviderConfiguration.GOOGLE.equals(identity.providerId())

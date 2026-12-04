@@ -59,7 +59,8 @@ final class UpstreamAccountController {
                         provider.id(), provider.name(), bound.contains(provider.id()), catalog.enabled(provider.id())))
                 .filter(provider -> provider.enabled() || provider.bound())
                 .toList();
-        return sensitive(new Connections(providers, accounts.canConfirmWithPassword(account)));
+        return sensitive(new Connections(
+                providers, accounts.canConfirmWithPassword(account), accounts.hostManagedPassword(account)));
     }
 
     @PostMapping(path = "/api/account/upstream/{provider}/bind", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
@@ -92,19 +93,23 @@ final class UpstreamAccountController {
             path = "/api/account/upstream/{provider}/unbind",
             consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     ResponseEntity<Void> unbind(
-            @PathVariable String provider, Authentication authentication, HttpServletRequest request) {
+            @PathVariable String provider,
+            @RequestParam(required = false) String password,
+            Authentication authentication,
+            HttpServletRequest request) {
         if (request.getQueryString() != null || !UpstreamCatalog.knownId(provider)) {
             return ResponseEntity.badRequest().build();
         }
         if (!fresh.isFresh(authentication)) {
             return redirect("/account/connections?error=reauth");
         }
-        return switch (unlink.remove(authentication, provider)) {
+        return switch (unlink.remove(authentication, provider, password)) {
             case REMOVED -> {
                 AccountRecoveryController.endSession(request);
                 yield redirect("/login?identity=unlinked");
             }
             case LAST_METHOD -> redirect("/account/connections?error=last_method");
+            case HOST_PASSWORD_REQUIRED -> redirect("/account/connections?error=host_password");
             case INVALID -> redirect("/account/connections?error=conflict");
         };
     }
@@ -309,7 +314,7 @@ final class UpstreamAccountController {
 
     record Connection(String id, String name, boolean bound, boolean enabled) {}
 
-    record Connections(List<Connection> providers, boolean canConfirmWithPassword) {}
+    record Connections(List<Connection> providers, boolean canConfirmWithPassword, boolean hostManagedPassword) {}
 
     record Signup(
             String confirmationId, String providerName, String eligibility, String maskedEmail, String emailState) {}

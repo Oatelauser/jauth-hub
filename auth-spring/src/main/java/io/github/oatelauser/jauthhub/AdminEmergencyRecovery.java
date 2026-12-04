@@ -65,11 +65,13 @@ final class AdminEmergencyRecovery implements ApplicationRunner {
         }
         String target = jdbc.queryForList("""
                         select id from jauth_local_account
-                        where username = ? and enabled = true and is_admin = true for update
+                        where username = ? and enabled = true and is_admin = true and host_password_managed = false
+                        for update
                         """, String.class, username).stream()
                 .findFirst()
                 .orElseThrow(
-                        () -> new IllegalStateException("Administrator recovery requires an enabled administrator"));
+                        () -> new IllegalStateException(
+                                "Administrator recovery requires an enabled administrator eligible for local password recovery"));
         recovery.recoverAdministratorLocked(target, hash);
         jdbc.update("insert into jauth_admin_recovery_receipt (recovery_id) values (?)", recoveryId);
     }
