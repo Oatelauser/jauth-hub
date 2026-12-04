@@ -38,7 +38,7 @@ import org.springframework.web.servlet.resource.PathResourceResolver;
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty("jauth.embedded.ui-directory")
-class EmbeddedUiConfiguration implements WebMvcConfigurer {
+final class EmbeddedUiConfiguration implements WebMvcConfigurer {
 
     private static final List<String> PAGES = List.of(
             "/",

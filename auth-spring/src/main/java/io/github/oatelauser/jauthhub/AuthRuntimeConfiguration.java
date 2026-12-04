@@ -25,7 +25,7 @@ import org.springframework.context.annotation.FilterType;
             SpringPlusWebAutoConfiguration.class
         })
 @ComponentScan(
-        basePackageClasses = JAuthRuntimeConfiguration.class,
+        basePackageClasses = AuthRuntimeConfiguration.class,
         excludeFilters = {
             @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
             @ComponentScan.Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class)
@@ -36,4 +36,4 @@ import org.springframework.context.annotation.FilterType;
     TokenLifetimePolicy.class,
     RateLimitPolicy.class
 })
-class JAuthRuntimeConfiguration {}
+class AuthRuntimeConfiguration {}

@@ -24,7 +24,7 @@ JAuth Hub 是面向 Web 应用的独立 OAuth 2.1 / OIDC 认证中心，使用 J
 
 ## 同 JVM 嵌入
 
-宿主调用 `EmbeddedJAuth.start(settings)` 启动独立的认证 Web 上下文和监听端口，宿主关闭时释放该实例。认证中心继续提供相同的 OAuth/OIDC 端点和内置账号，可加载独立构建的 Vue 前端。宿主通过已验证的 issuer 和 `sub` 关联业务用户。
+宿主调用 `EmbeddedAuthServer.start(settings)` 启动独立的认证 Web 上下文和监听端口，宿主关闭时释放该实例。认证中心继续提供相同的 OAuth/OIDC 端点和内置账号，可加载独立构建的 Vue 前端。宿主通过已验证的 issuer 和 `sub` 关联业务用户。
 
 宿主站点和认证站点使用各自的主机名。浏览器的 Cookie 按主机和路径处理，端口不参与隔离。配置独立的认证数据目录或数据库，并给认证前端和协议端点配置同一个对外地址。[运行嵌入示例](example-embedded/README.md)
 

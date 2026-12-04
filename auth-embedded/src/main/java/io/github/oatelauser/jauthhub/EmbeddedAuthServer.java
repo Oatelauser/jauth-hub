@@ -18,12 +18,14 @@ import org.springframework.web.context.support.StandardServletEnvironment;
  *
  * @author JAuth Hub contributors
  */
-public final class EmbeddedJAuth implements AutoCloseable {
+public final class EmbeddedAuthServer implements AutoCloseable {
+
+    private static final String ROOT_PATH = "/";
 
     private final ConfigurableApplicationContext context;
     private final int port;
 
-    private EmbeddedJAuth(ConfigurableApplicationContext context, int port) {
+    private EmbeddedAuthServer(ConfigurableApplicationContext context, int port) {
         this.context = context;
         this.port = port;
     }
@@ -35,11 +37,11 @@ public final class EmbeddedJAuth implements AutoCloseable {
      * @param settings isolated configuration, including jauth.issuer, server.port and jauth.data-dir
      * @return the running listener, which should be closed when the host stops
      */
-    public static EmbeddedJAuth start(Map<String, Object> settings) {
+    public static EmbeddedAuthServer start(Map<String, Object> settings) {
         requireSetting(settings, "jauth.issuer");
         requireSetting(settings, "server.port");
         requireSetting(settings, "jauth.data-dir");
-        var application = new SpringApplication(JAuthRuntimeConfiguration.class);
+        var application = new SpringApplication(AuthRuntimeConfiguration.class);
         application.setWebApplicationType(WebApplicationType.SERVLET);
         application.setEnvironment(isolatedEnvironment(settings));
         application.setRegisterShutdownHook(false);
@@ -59,7 +61,7 @@ public final class EmbeddedJAuth implements AutoCloseable {
         if (started instanceof ServletWebServerApplicationContext servlet) {
             var server = servlet.getWebServer();
             if (server != null && server.getPort() > 0) {
-                return new EmbeddedJAuth(servlet, server.getPort());
+                return new EmbeddedAuthServer(servlet, server.getPort());
             }
         }
         started.close();
@@ -102,7 +104,7 @@ public final class EmbeddedJAuth implements AutoCloseable {
 
     private static void requireRootPath(Environment environment, String name) {
         String path = environment.getProperty(name, "");
-        if (!path.isEmpty() && !"/".equals(path)) {
+        if (!path.isEmpty() && !ROOT_PATH.equals(path)) {
             throw new IllegalArgumentException("Embedded JAuth requires the root path for " + name);
         }
     }

@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Import;
  * @author JAuth Hub contributors
  */
 @SpringBootConfiguration
-@Import(JAuthRuntimeConfiguration.class)
+@Import(AuthRuntimeConfiguration.class)
 public class AuthServerApplication {
 
     public static void main(String[] args) {

@@ -40,7 +40,7 @@ java -jar example-embedded/target/example-embedded-0.1.0.jar
 
 ## 移植到宿主
 
-宿主通过 `EmbeddedJAuth.start(Map<String, Object>)` 显式启动 JAuth，并在自身停止时关闭返回的实例。宿主传入认证中心的发行者、监听端口、独立数据目录和所需的数据库或上游配置。开发时可以挂载编译后的 Vue 目录，生产的 HTTPS 反代使用认证中心发行者对应的来源。
+宿主通过 `EmbeddedAuthServer.start(Map<String, Object>)` 显式启动 JAuth，并在自身停止时关闭返回的实例。宿主传入认证中心的发行者、监听端口、独立数据目录和所需的数据库或上游配置。开发时可以挂载编译后的 Vue 目录，生产的 HTTPS 反代使用认证中心发行者对应的来源。
 
 将宿主的组件扫描限定在自己的业务包。示例的宿主入口在 `io.github.oatelauser.embeddedexample`，JAuth 组件由认证上下文单独装配。Spring Boot 4.2 的宿主已有数据源并继续使用 Servlet 容器会话时，可排除 `org.springframework.boot.session.jdbc.autoconfigure.JdbcSessionAutoConfiguration`，避免认证依赖带入的 Spring Session JDBC 改变宿主会话。使用 JDBC 会话的宿主继续配置自己的存储。示例排除了 Spring Plus 的 Web 和异常自动配置，已有 Spring Plus 配置的宿主可沿用自身选择。
 

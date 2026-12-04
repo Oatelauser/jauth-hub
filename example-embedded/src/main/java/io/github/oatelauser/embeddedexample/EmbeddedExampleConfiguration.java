@@ -1,6 +1,6 @@
 package io.github.oatelauser.embeddedexample;
 
-import io.github.oatelauser.jauthhub.EmbeddedJAuth;
+import io.github.oatelauser.jauthhub.EmbeddedAuthServer;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -43,7 +43,7 @@ class EmbeddedExampleConfiguration {
     private static final int HASH_COST = 12;
 
     @Bean(destroyMethod = "close")
-    EmbeddedJAuth embeddedJAuth(EmbeddedExampleProperties properties) {
+    EmbeddedAuthServer embeddedAuthServer(EmbeddedExampleProperties properties) {
         var encoder = new BCryptPasswordEncoder(HASH_COST);
         var settings = new HashMap<String, Object>(Map.of(
                 "server.port", properties.authPort(),
@@ -57,7 +57,7 @@ class EmbeddedExampleConfiguration {
         if (StringUtils.hasText(properties.authUiDirectory())) {
             settings.put("jauth.embedded.ui-directory", properties.authUiDirectory());
         }
-        return EmbeddedJAuth.start(settings);
+        return EmbeddedAuthServer.start(settings);
     }
 
     @Bean

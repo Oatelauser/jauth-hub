@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nimbusds.jose.util.JSONObjectUtils;
-import io.github.oatelauser.jauthhub.EmbeddedJAuth;
+import io.github.oatelauser.jauthhub.EmbeddedAuthServer;
 import java.net.ConnectException;
 import java.net.CookieManager;
 import java.net.HttpCookie;
@@ -77,7 +77,7 @@ class EmbeddedExampleIntegrationTest {
                             "--example-embedded.account-file=" + account,
                             "--example-embedded.web-client-secret=" + UUID.randomUUID(),
                             "--example-embedded.resource-client-secret=" + UUID.randomUUID())) {
-                assertThat(host.getBean(EmbeddedJAuth.class).port())
+                assertThat(host.getBean(EmbeddedAuthServer.class).port())
                         .isEqualTo(origins.auth().getPort());
                 assertThat(host.getBeansOfType(JdbcTemplate.class)).isEmpty();
                 var logging = LoggingSystem.get(getClass().getClassLoader());

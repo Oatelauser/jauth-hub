@@ -28,18 +28,26 @@ class EmbeddedWorkbenchController {
 
     @GetMapping("/workbench/me")
     ResponseEntity<WorkIdentity> profile(OAuth2AuthenticationToken authentication, HttpServletRequest request) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof OidcUser user)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         OAuth2AuthorizedClient client =
                 clients.loadAuthorizedClient(EmbeddedExampleConfiguration.REGISTRATION, authentication, request);
-        if (client == null || !(authentication.getPrincipal() instanceof OidcUser user)) {
+        if (client == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return readIdentity(client, user);
     }
 
     private ResponseEntity<WorkIdentity> readIdentity(OAuth2AuthorizedClient client, OidcUser user) {
+        String subject = user.getSubject();
+        var issuer = user.getIssuer();
+        if (subject == null || issuer == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         try {
             var grant = introspector.introspect(client.getAccessToken().getTokenValue());
-            if (!user.getSubject().equals(grant.getAttribute(JwtClaimNames.SUB))
+            if (!subject.equals(grant.getAttribute(JwtClaimNames.SUB))
                     || !List.of(EmbeddedExampleConfiguration.AUDIENCE).equals(grant.getAttribute(JwtClaimNames.AUD))) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
             }
@@ -49,7 +57,7 @@ class EmbeddedWorkbenchController {
             if (!canRead) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
             }
-            return ResponseEntity.ok(new WorkIdentity(user.getIssuer().toExternalForm(), user.getSubject()));
+            return ResponseEntity.ok(new WorkIdentity(issuer.toExternalForm(), subject));
         } catch (BadOpaqueTokenException exception) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         } catch (OAuth2IntrospectionException exception) {
